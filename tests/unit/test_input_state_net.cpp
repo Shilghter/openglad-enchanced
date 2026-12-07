@@ -28,6 +28,7 @@ void expect_player_input_eq(const PlayerInput& expected, const PlayerInput& actu
         ASSERT_EQ(expected.pressed[key], actual.pressed[key]) << "pressed mismatch at key " << key;
     }
     ASSERT_EQ(expected.belt_cast, actual.belt_cast) << "belt_cast mismatch";
+    ASSERT_EQ(expected.party_order, actual.party_order) << "party_order mismatch";
 }
 
 void expect_input_state_eq(const InputState& expected, const InputState& actual)
@@ -57,6 +58,7 @@ InputState make_directional_pattern()
 
     input.players[1].belt_cast = 0x0A;
     input.players[2].belt_cast = 0x07;
+    input.players[3].party_order = og::sim::PartyOrder::Guard;
     input.quit_requested = true;
     input.timer_wait_request = 7;
     return input;
@@ -140,7 +142,7 @@ TEST(InputStateNet, serialize_emits_expected_wire_format)
     input.quit_requested = true;
 
     constexpr std::array<std::uint8_t, og::sim::kSerializedInputStateSize> expected = {
-        0x17, 0x02, 0x19, 0x00,
+        0x18, 0x02, 0x1D, 0x00,
         0x00, 0x00, 0x00, 0x00,
         0x01,
         0x01, 0x80, 0x01, 0x80,
@@ -148,6 +150,7 @@ TEST(InputStateNet, serialize_emits_expected_wire_format)
         0x80, 0x00, 0x08, 0x10,
         0x20, 0x20, 0x40, 0x40,
         0x00, 0x0A, 0x00, 0x05,
+        0x00, 0x00, 0x00, 0x00,
     };
 
     const auto bytes = og::sim::serialize_input(input);
@@ -183,7 +186,7 @@ TEST(InputStateNet, off_client_input_is_bitwise_todays_input)
     };
 
     const auto bytes = og::sim::serialize_input(input);
-    ASSERT_EQ(og::sim::kTransportHeaderSize + 21 + 4, bytes.size());
+    ASSERT_EQ(og::sim::kTransportHeaderSize + 21 + 8, bytes.size());
     for (std::size_t i = 0; i < todays_payload.size(); ++i)
         EXPECT_EQ(todays_payload[i], bytes[og::sim::kTransportHeaderSize + i])
             << "payload byte " << i;
@@ -237,7 +240,7 @@ TEST(InputStateNet, clear_resets_the_belt_byte)
 TEST(InputStateNet, deserialize_reads_expected_wire_format)
 {
     constexpr std::array<std::uint8_t, og::sim::kSerializedInputStateSize> bytes = {
-        0x17, 0x02, 0x19, 0x00,
+        0x18, 0x02, 0x1D, 0x00,
         0x00, 0x00, 0x00, 0x00,
         0x00,
         0x24, 0x00, 0x40, 0x02,
@@ -245,6 +248,7 @@ TEST(InputStateNet, deserialize_reads_expected_wire_format)
         0x08, 0x88, 0x00, 0x20,
         0x10, 0x10, 0x01, 0x01,
         0x09, 0x00, 0x07, 0x00,
+        0x00, 0x00, 0x00, 0x00,
     };
 
     InputState expected{};

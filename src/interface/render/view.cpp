@@ -1545,6 +1545,22 @@ void viewscreen::draw_floor_entities(LevelRuntimeData* data, int floor,
 	const bool direct_faded_fallback = alpha < 255 && !layer_active;
 	if (!direct_faded_fallback)
 		draw_floor_effects(data, floor);
+	// Party orders are projected with this floor's camera and composited with
+	// the floor itself, so the marker follows floor changes and parallax.
+	const auto& party = data->world().party_orders;
+	if (party.enabled && party.order == og::sim::PartyOrder::Guard &&
+	    party.floor == floor && !direct_faded_fallback)
+	{
+		const Sint32 px = xloc + party.x - topx;
+		const Sint32 py = yloc + party.y - topy;
+		if (px >= xloc + 1 && px + 7 < xloc + xview &&
+		    py >= yloc + 8 && py < yloc + yview)
+		{
+			active_screen()->draw_line(px, py, px, py - 8, YELLOW);
+			active_screen()->draw_line(px, py - 8, px + 6, py - 6, YELLOW);
+			active_screen()->draw_line(px + 6, py - 6, px, py - 4, YELLOW);
+		}
+	}
 	// First draw the special effects
 	for (auto& uptr : data->world().fxlist)
 	{

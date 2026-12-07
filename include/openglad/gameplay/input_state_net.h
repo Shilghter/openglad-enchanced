@@ -12,7 +12,7 @@
 namespace og::sim {
 
 inline constexpr std::uint8_t kInputStateProtocolVersion = kNetworkProtocolVersion;
-inline constexpr std::size_t kSerializedInputPayloadSize = 25;
+inline constexpr std::size_t kSerializedInputPayloadSize = 29;
 inline constexpr std::size_t kSerializedInputMessageSize =
     kTransportHeaderSize + kSerializedInputPayloadSize;
 inline constexpr std::size_t kSerializedInputStateSize =
@@ -34,6 +34,7 @@ struct InputStateMessage {
 //   bits 16-31 map pressed[].
 // - bytes 25-28: players[0..3].belt_cast, copied as is (protocol v22, New
 //   Ability Select; 0 = the classic cast).
+// - bytes 29-32: players[0..3].party_order; server validates the value.
 std::array<std::uint8_t, kSerializedInputMessageSize>
 serialize_input(const InputState& input);
 

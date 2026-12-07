@@ -108,6 +108,12 @@ std::optional<TransportValidationFailure> find_first_input_difference(
             }
         }
 
+        if (!compare_transport_value(
+                std::format("players[{}].party_order", player),
+                expected.players[player].party_order,
+                actual.players[player].party_order, failure))
+            return failure;
+
         // New Ability Select (protocol v22): a dropped belt byte must fail
         // the validator, not pass as an identical frame.
         if (!compare_transport_value(

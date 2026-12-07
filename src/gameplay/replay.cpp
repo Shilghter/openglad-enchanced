@@ -307,6 +307,8 @@ bool compare_entity_snapshot(const EntitySnapshot& expected,
     OG_REPLAY_COMPARE(possess_ticks);
     OG_REPLAY_COMPARE(special_rest_left);
     OG_REPLAY_COMPARE(special_rest_slot);
+    OG_REPLAY_COMPARE(party_regrouping);
+    OG_REPLAY_COMPARE(party_order_eligible);
 
 #undef OG_REPLAY_COMPARE
     return true;
@@ -481,6 +483,11 @@ bool compare_world_snapshot(const WorldSnapshot& expected,
             return false; \
     } while (false)
 
+    OG_REPLAY_COMPARE(party_orders.enabled);
+    OG_REPLAY_COMPARE(party_orders.order);
+    OG_REPLAY_COMPARE(party_orders.x);
+    OG_REPLAY_COMPARE(party_orders.y);
+    OG_REPLAY_COMPARE(party_orders.floor);
     OG_REPLAY_COMPARE(tick_count);
     OG_REPLAY_COMPARE(rng_state);
     OG_REPLAY_COMPARE(level_tick_count);

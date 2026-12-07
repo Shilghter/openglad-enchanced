@@ -685,6 +685,11 @@ SimInputResult sim_process_player_input(
     if (control->yo_delay() > 0)
         control->set_yo_delay(control->yo_delay() - 1);
 
+    if (level.party_orders.enabled && control != nullptr &&
+        pi.party_order >= og::sim::PartyOrder::Follow &&
+        pi.party_order <= og::sim::PartyOrder::ActAtWill)
+        og::sim::apply_party_order(level, pi.party_order, *control);
+
     // --- Yell for help ---
     // rule: Yell (Yo!) recruits every unseated teammate of order Living that has no leader: it
     //   follows the hero (leader set, foe dropped, a forced 100-step follow); the filter has NO
@@ -744,7 +749,10 @@ SimInputResult sim_process_player_input(
     // tests: ViewInputPaths.view_input_yell_and_shift_yell_team_actions
     // tests: SimInputHandler.shift_yell_still_summons_on_a_belt_tick
     // tests: SemSimInput.summon_defense_sets_the_leader_and_drops_the_foe_classic_including_the_hero
-    if (pi.is_held(InputAction::Shift) && pi.was_pressed(InputAction::Yell)
+    if ((!level.party_orders.enabled ||
+         (level.party_orders.order != og::sim::PartyOrder::Follow &&
+          level.party_orders.order != og::sim::PartyOrder::Guard)) &&
+        pi.is_held(InputAction::Shift) && pi.was_pressed(InputAction::Yell)
         && !pi.is_held(InputAction::Cheat))
     {
         // rule: Shift+Yell toggles Summon Defense.

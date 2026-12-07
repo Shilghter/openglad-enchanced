@@ -37,6 +37,7 @@ void expect_player_input_eq(const PlayerInput& expected, const PlayerInput& actu
         EXPECT_EQ(expected.pressed[key], actual.pressed[key]) << "pressed mismatch at key " << key;
     }
     EXPECT_EQ(expected.belt_cast, actual.belt_cast) << "belt_cast mismatch";
+    EXPECT_EQ(expected.party_order, actual.party_order) << "party_order mismatch";
 }
 
 void expect_input_state_eq(const InputState& expected, const InputState& actual)
@@ -55,6 +56,7 @@ InputState make_sparse_input()
     set_flags(input.players[1].held, {InputAction::MoveDownRight, InputAction::Special});
     set_flags(input.players[1].pressed, {InputAction::SwitchSpecial});
     // A replay frame (v24) carries each seat's belt byte.
+    input.players[1].party_order = og::sim::PartyOrder::Guard;
     input.players[1].belt_cast = 0x0B;
     input.players[3].belt_cast = 0x07;
     return input;

@@ -116,6 +116,7 @@ struct ModeKeyBindingGuard
 struct FullControlSnapshotGuard
 {
     int modes[4];
+    int solo[2][3];
     int default_profiles[4];
     int mode4[4][NUM_KEYS];
     int mode8[4][NUM_KEYS];
@@ -128,6 +129,9 @@ struct FullControlSnapshotGuard
     FullControlSnapshotGuard()
     {
         InputHardwareState& hw = input_hardware_state();
+        for (int mode = 0; mode < 2; ++mode)
+            for (int order = 0; order < 3; ++order)
+                solo[mode][order] = hw.solo_order_keys[mode][order];
         for (int p = 0; p < 4; ++p)
         {
             modes[p] = get_player_control_mode(p);
@@ -152,6 +156,9 @@ struct FullControlSnapshotGuard
     void restore()
     {
         InputHardwareState& hw = input_hardware_state();
+        for (int mode = 0; mode < 2; ++mode)
+            for (int order = 0; order < 3; ++order)
+                hw.solo_order_keys[mode][order] = solo[mode][order];
         for (int p = 0; p < 4; ++p)
         {
             hw.player_control_default_profiles[p] =
@@ -2282,4 +2289,37 @@ TEST(InputKeybinds, restore_settings_refreshes_the_ability_select_cache)
     guard.restore();
     save_player_control_settings_to_cfg(cfg);
     cfg.save_settings();
+}
+
+TEST(InputKeybinds, solo_orders_preserve_other_bindings_and_persist_by_mode)
+{
+    FullControlSnapshotGuard guard;
+    cfg_store config;
+    config.load_settings();
+    reset_default_player_controls();
+    save_player_control_settings_to_cfg(config);
+    for (int mode : {4, 8})
+        for (int order = 0; order < 3; ++order)
+            config.apply_setting("controls", std::format("solo_mode{}_order{}", mode, order), "");
+    // A player's existing X movement wins over the new Follow default.
+    config.apply_setting("controls", "player1_mode4_key0", std::to_string(KEYCODE_x));
+    load_player_control_settings_from_cfg(config, false);
+    EXPECT_EQ(KEYCODE_z, get_solo_order_binding(4, 0));
+    EXPECT_EQ(-KEYCODE_z, get_solo_order_binding(4, 1));
+    EXPECT_EQ(KEYCODE_UNKNOWN, get_solo_order_binding(4, 2));
+    EXPECT_EQ(KEYCODE_x, get_player_key_binding_for_mode(0, 4, KEY_UP));
+    EXPECT_EQ(KEYCODE_k, get_solo_order_binding(8, 0));
+    EXPECT_EQ(KEYCODE_l, get_solo_order_binding(8, 1));
+    EXPECT_EQ(KEYCODE_j, get_solo_order_binding(8, 2));
+    EXPECT_EQ(KEYCODE_LCTRL, get_player_key_binding_for_mode(0, 4, KEY_FIRE));
+    EXPECT_EQ(KEYCODE_RSHIFT, get_player_key_binding_for_mode(1, 4, KEY_FIRE));
+    set_solo_order_binding(4, 1, -KEYCODE_F9);
+    set_solo_order_binding(8, 1, KEYCODE_F10);
+    save_player_control_settings_to_cfg(config);
+    set_solo_order_binding(4, 1, KEYCODE_UNKNOWN);
+    set_solo_order_binding(8, 1, KEYCODE_UNKNOWN);
+    load_player_control_settings_from_cfg(config, false);
+    EXPECT_EQ(-KEYCODE_F9, get_solo_order_binding(4, 1));
+    EXPECT_EQ(KEYCODE_F10, get_solo_order_binding(8, 1));
+    EXPECT_EQ(KEYCODE_x, get_player_key_binding_for_mode(0, 4, KEY_UP));
 }

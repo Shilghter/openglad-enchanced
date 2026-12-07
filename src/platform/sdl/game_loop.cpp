@@ -179,6 +179,11 @@ void latch_polled_input(GameLoopFrameState& st, const InputState& sampled_input)
         if (sampled_input.players[player].belt_cast != 0)
             st.pending_input.players[player].belt_cast =
                 sampled_input.players[player].belt_cast;
+        // A press can arrive between simulation ticks. Keep the latest order
+        // until a tick consumes it, even if the physical key is released.
+        if (sampled_input.players[player].party_order != og::sim::PartyOrder::None)
+            st.pending_input.players[player].party_order =
+                sampled_input.players[player].party_order;
     }
 }
 
@@ -597,6 +602,10 @@ GameFrameResult game_frame_with_result(screen& s, GameLoopFrameState& st, const 
     {
         const GameFrameResult tick_result =
             run_game_tick(s, st, deps, st.pending_input, *gameplay_session);
+        // An order is an edge, not held state. A catch-up frame must not
+        // repeat it on later ticks.
+        for (auto& player : st.pending_input.players)
+            player.party_order = og::sim::PartyOrder::None;
         if (tick_result != GameFrameResult::Continue)
         {
             clear_pending_input(st);

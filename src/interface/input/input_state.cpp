@@ -9,7 +9,9 @@
 #include <openglad/resources/gparser.h>
 
 #include <array>
+#include <cstdlib>
 #include <format>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,6 +52,7 @@ void InputState::clear()
             p.pressed[i] = false;
         }
         p.belt_cast = 0;
+        p.party_order = og::sim::PartyOrder::None;
     }
     quit_requested = false;
     timer_wait_request = kNoTimerWaitRequest;
@@ -600,6 +603,19 @@ void set_player_key_binding(int player_index, int key_enum, int keycode)
     og::runtime::current_session->player_keys_[player_index][key_enum] = keycode;
 }
 
+int get_solo_order_binding(int mode, int order_index)
+{
+    if (order_index < 0 || order_index >= 3)
+        return KEYCODE_UNKNOWN;
+    return hw().solo_order_keys[mode == 8 ? 1 : 0][order_index];
+}
+
+void set_solo_order_binding(int mode, int order_index, int keycode)
+{
+    if (order_index >= 0 && order_index < 3)
+        hw().solo_order_keys[mode == 8 ? 1 : 0][order_index] = keycode;
+}
+
 void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
 {
     reset_default_player_controls();
@@ -756,6 +772,41 @@ void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
         }
     }
 
+    // Solo commands are kept outside the normal player profiles so changing
+    // them never changes multiplayer or another seat's factory layout.
+    constexpr int defaults[2][3] = {
+        {KEYCODE_z, -KEYCODE_z, KEYCODE_x},
+        {KEYCODE_k, KEYCODE_l, KEYCODE_j},
+    };
+    for (int mode = 0; mode < 2; ++mode)
+        for (int order = 0; order < 3; ++order)
+        {
+            const std::string name = std::format("solo_mode{}_order{}",
+                                                  mode == 0 ? 4 : 8, order);
+            const std::string stored = config.get_setting("controls", name);
+            int binding = stored.empty() ? defaults[mode][order]
+                : parse_int_strict(stored).value_or(KEYCODE_UNKNOWN);
+            if (binding == std::numeric_limits<int>::min())
+                binding = KEYCODE_UNKNOWN;
+            // Unconfigured defaults yield to existing bindings. Fire's
+            // factory key is freed only when solo can actually use Space.
+            bool space_free = true;
+            for (int key = 0; key < NUM_KEYS; ++key)
+                if (key != KEY_FIRE && hw().player_mode_keys[0][mode][key] == KEYCODE_SPACE)
+                    space_free = false;
+            if (stored.empty())
+                for (int key = 0; key < NUM_KEYS; ++key)
+                {
+                    if (mode == 0 && key == KEY_FIRE && space_free &&
+                        (hw().player_mode_keys[0][mode][key] == KEYCODE_LCTRL ||
+                         (web_mode && hw().player_mode_keys[0][mode][key] == KEYCODE_z)))
+                        continue;
+                    if (hw().player_mode_keys[0][mode][key] == std::abs(binding))
+                        binding = KEYCODE_UNKNOWN;
+                }
+            hw().solo_order_keys[mode][order] = binding;
+        }
+
     if (g_joystick_guid_reattach_hook != nullptr)
         g_joystick_guid_reattach_hook();
 
@@ -768,6 +819,11 @@ void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
 
 void save_player_control_settings_to_cfg(cfg_store& config)
 {
+    for (int mode = 0; mode < 2; ++mode)
+        for (int order = 0; order < 3; ++order)
+            config.apply_setting("controls",
+                std::format("solo_mode{}_order{}", mode == 0 ? 4 : 8, order),
+                std::to_string(hw().solo_order_keys[mode][order]));
     for (int p = 0; p < 4; ++p)
     {
         sync_runtime_keys_to_active_mode(p);

@@ -525,7 +525,7 @@ static_assert(std::string_view(kHelpLookUpLineClassic).size() == 50);
 static_assert(std::string_view(kHelpLookUpLineAbilities).size() == 50);
 
 static const char* const controls_help_actions_classic[] = {
-	"ACTION KEYS",
+	"ACTION KEYS (MULTIPLAYER DEFAULTS)",
 	"========================",
 	"         P1      P2      P3      P4",
 	kHelpFireLine,
@@ -539,7 +539,7 @@ static const char* const controls_help_actions_classic[] = {
 };
 
 static const char* const controls_help_actions_abilities[] = {
-	"ACTION KEYS (NEW ABILITY SELECT ON)",
+	"ACTION KEYS (MULTIPLAYER DEFAULTS)",
 	"========================",
 	"         P1      P2      P3      P4",
 	kHelpFireLine,
@@ -557,6 +557,13 @@ static const char* const controls_help_actions_abilities[] = {
 };
 
 static const char* const controls_help_tail[] = {
+	"SOLO CAMPAIGN PARTY ORDERS",
+	"========================",
+	"4-way: Z Guard, Shifter+Z Act at will,",
+	"  X Follow, Space Fire.",
+	"8-way: K Guard, L Act at will, J Follow.",
+	"Remap these on player 1's screen.",
+	"",
 	"SPECIAL COMBOS",
 	"========================",
 	"Shifter + Yell: Summon NPCs to",

@@ -444,6 +444,14 @@ TEST(SimInputHandler, sim_input_shift_yell_summon_and_release)
     ASSERT_EQ(0, ally->action()) << "release should reset ally action";
     ASSERT_EQ(0, control->action()) << "release should reset control action";
 
+    auto& world = og::runtime::current_session->myscreen_->world();
+    world.party_orders.enabled = true;
+    world.party_orders.order = og::sim::PartyOrder::ActAtWill;
+    log.clear();
+    result = sim_process_player_input(input.players[0], control, world, 0, 0, debounce, &log);
+    EXPECT_EQ("SUMMONING DEFENSE!", result.notify_text);
+    EXPECT_EQ(ACTION_FOLLOW, ally->action());
+    world.party_orders = {};
     teardown();
 }
 

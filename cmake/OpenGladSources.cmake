@@ -98,6 +98,7 @@ set(OG_GAMEPLAY_ENTITY_SOURCES
     ${SRC_DIR}/gameplay/walker.cpp
     ${SRC_DIR}/gameplay/walker_combat.cpp
     ${SRC_DIR}/gameplay/walker_movement.cpp
+    ${SRC_DIR}/gameplay/party_orders.cpp
     ${SRC_DIR}/gameplay/walker_pathing.cpp
     ${SRC_DIR}/gameplay/walker_specials.cpp
     ${SRC_DIR}/gameplay/weap.cpp

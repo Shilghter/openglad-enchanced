@@ -1502,3 +1502,92 @@ TEST(SimWorldHeadless, hostile_living_in_the_weapon_list_holds_the_level_open)
         << "a hostile living in the weapon list keeps the level unfinished";
     EXPECT_FALSE(w.game_ended);
 }
+
+TEST(SimWorldHeadless, party_orders_capture_guard_and_preserve_forced_reactions)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(hero, nullptr);
+    ASSERT_NE(ally, nullptr);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    hero->setxy(120, 144);
+    ally->set_action(ACTION_FOLLOW);
+    ally->stats()->force_command(COMMAND_WALK, 5, 1, 0);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    EXPECT_EQ(t.world().party_orders.order, og::sim::PartyOrder::Guard);
+    EXPECT_EQ(t.world().party_orders.x, 120);
+    EXPECT_EQ(t.world().party_orders.y, 144);
+    EXPECT_EQ(ally->action(), 0);
+    ASSERT_EQ(ally->stats()->commands.size(), 1u);
+    EXPECT_TRUE(ally->stats()->commands.front().forced);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::ActAtWill, *hero);
+    EXPECT_EQ(t.world().party_orders.order, og::sim::PartyOrder::ActAtWill);
+    EXPECT_FALSE(ally->party_regrouping());
+}
+
+TEST(SimWorldHeadless, party_guard_leash_latches_on_crossing_and_releases_at_four_tiles)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(hero, nullptr);
+    ASSERT_NE(ally, nullptr);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    hero->setxy(160, 160);
+    ally->setxy(160 + 8 * GRID_SIZE, 160);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    ally->set_party_regrouping(false); // exercising pursuit reaching the edge
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 1, 0));
+    EXPECT_TRUE(ally->party_regrouping());
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 1, 0));
+    ally->setxy(160 + 4 * GRID_SIZE, 160);
+    EXPECT_FALSE(og::sim::party_order_tick(t.world(), *ally));
+    EXPECT_FALSE(ally->party_regrouping());
+    hero->set_user(-1);
+    ally->setxy(160 + 8 * GRID_SIZE, 160);
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 1, 0));
+}
+
+TEST(SimWorldHeadless, party_order_rejoins_a_returned_ally_with_an_existing_foe)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* foe = t.world().add_ob(Order::Living, FAMILY_ORC);
+    ASSERT_NE(hero, nullptr);
+    ASSERT_NE(ally, nullptr);
+    ASSERT_NE(foe, nullptr);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    hero->setxy(160, 160);
+    ally->setxy(160 + 6 * GRID_SIZE, 160);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Follow, *hero);
+    og::sim::update_party_order_members(t.world());
+    EXPECT_TRUE(ally->party_order_eligible());
+    EXPECT_TRUE(ally->party_regrouping());
+    ally->set_team_num(1);
+    og::sim::update_party_order_members(t.world());
+    EXPECT_FALSE(ally->party_order_eligible());
+    EXPECT_FALSE(ally->party_regrouping());
+    ally->set_team_num(0);
+    ally->set_foe(foe);
+    og::sim::update_party_order_members(t.world());
+    EXPECT_TRUE(ally->party_order_eligible());
+    EXPECT_TRUE(ally->party_regrouping());
+    EXPECT_EQ(ally->foe(), nullptr);
+}

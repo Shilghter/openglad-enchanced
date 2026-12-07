@@ -1322,10 +1322,25 @@ void draw_binding_panel(int seat, bool ability_select)
     scr->draw_button(kPlayerScreenColAX, kPlayerScreenPanelTopY,
                      kPlayerScreenPanelRightX, kPlayerScreenPanelBottomY,
                      2, 1);
-    mytext.write_xy(20, kPlayerScreenPanelHeaderY, DARK_BLUE, "%s",
-                    "MOVEMENT");
-    mytext.write_xy(104, kPlayerScreenPanelHeaderY, DARK_BLUE, "%s",
-                    "ACTIONS");
+    if (seat == 0)
+    {
+        const auto short_order = [](int index) {
+            std::string name = solo_order_key_display_name(index);
+            if (name.size() > 6) name.resize(6);
+            return name;
+        };
+        const std::string orders = std::format("G:{} A:{} F:{}",
+            short_order(0), short_order(1), short_order(2));
+        mytext.write_xy(20, kPlayerScreenPanelHeaderY, DARK_BLUE, "%s",
+                        orders.c_str());
+    }
+    else
+    {
+        mytext.write_xy(20, kPlayerScreenPanelHeaderY, DARK_BLUE, "%s",
+                        "MOVEMENT");
+        mytext.write_xy(104, kPlayerScreenPanelHeaderY, DARK_BLUE, "%s",
+                        "ACTIONS");
+    }
 
     // The ACTIONS rows follow New Ability Select: the classic seven with the
     // setting off, one row per ability key (SPEC 1/2/3) with it on

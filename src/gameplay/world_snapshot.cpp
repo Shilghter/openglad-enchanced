@@ -1008,6 +1008,11 @@ void serialize_world_state(std::vector<std::uint8_t>& buffer,
     append_u8(buffer, snapshot.new_specials);
     // Snapshot v17: the Gameplay Fixes setting.
     append_u8(buffer, snapshot.gameplay_fixes);
+    append_bool(buffer, snapshot.party_orders.enabled);
+    append_u8(buffer, static_cast<std::uint8_t>(snapshot.party_orders.order));
+    append_i16(buffer, snapshot.party_orders.x);
+    append_i16(buffer, snapshot.party_orders.y);
+    append_i16(buffer, snapshot.party_orders.floor);
 }
 
 void deserialize_world_state(ByteReader& reader, og::sim::WorldSnapshot& snapshot)
@@ -1049,6 +1054,14 @@ void deserialize_world_state(ByteReader& reader, og::sim::WorldSnapshot& snapsho
         machine = reader.read_u8("world.player_machine");
     snapshot.new_specials = reader.read_u8("world.new_specials");
     snapshot.gameplay_fixes = reader.read_u8("world.gameplay_fixes");
+    snapshot.party_orders.enabled = reader.read_bool("world.party_orders.enabled");
+    const auto order = reader.read_u8("world.party_orders.order");
+    if (order > static_cast<std::uint8_t>(og::sim::PartyOrder::ActAtWill))
+        throw std::runtime_error("invalid party order");
+    snapshot.party_orders.order = static_cast<og::sim::PartyOrder>(order);
+    snapshot.party_orders.x = reader.read_i16("world.party_orders.x");
+    snapshot.party_orders.y = reader.read_i16("world.party_orders.y");
+    snapshot.party_orders.floor = reader.read_i16("world.party_orders.floor");
 }
 
 void serialize_grid_state(std::vector<std::uint8_t>& buffer,
@@ -1959,6 +1972,8 @@ void apply_entity_snapshot_fields(GameWorld& world,
     entity.set_possess_ticks(snapshot.possess_ticks);
     entity.set_special_rest_left(snapshot.special_rest_left);
     entity.set_special_rest_slot(snapshot.special_rest_slot);
+    entity.set_party_regrouping(snapshot.party_regrouping != 0);
+    entity.set_party_order_eligible(snapshot.party_order_eligible != 0);
     const bool snapshot_hidden = (snapshot.kit_state & KIT_HIDDEN) != 0;
     if (snapshot_hidden != entity.hidden())
         entity.set_hidden(snapshot_hidden);
@@ -2485,6 +2500,8 @@ og::sim::EntitySnapshot capture_entity_snapshot(walker& entity,
     snapshot.possess_ticks = entity.possess_ticks();
     snapshot.special_rest_left = entity.special_rest_left();
     snapshot.special_rest_slot = entity.special_rest_slot();
+    snapshot.party_regrouping = entity.party_regrouping() ? 1 : 0;
+    snapshot.party_order_eligible = entity.party_order_eligible() ? 1 : 0;
     snapshot.team_num = entity.team_num();
     snapshot.real_team_num = entity.real_team_num();
     snapshot.user = entity.user();
@@ -2719,6 +2736,7 @@ og::sim::WorldSnapshot capture_snapshot_impl(GameWorld& world,
                                              bool consume_transients)
 {
     og::sim::WorldSnapshot snapshot;
+    snapshot.party_orders = world.party_orders;
     snapshot.tick_count = world.tick_count_;
     snapshot.rng_state = world.rng_.state_;
     snapshot.level_tick_count = world.level_tick_count();
@@ -3175,6 +3193,7 @@ bool apply_snapshot(GameWorld& world, const WorldSnapshot& snapshot)
 
     SimEventLogSuppressGuard event_guard(*gameplay_context.sim_events);
 
+    world.party_orders = snapshot.party_orders;
     world.tick_count_ = snapshot.tick_count;
     // A MID-level snapshot claims the level-change latch so the restored
     // counter survives the next tick (set_level_tick_count's contract). A
@@ -3288,6 +3307,7 @@ bool apply_snapshot(GameWorld& world, const WorldSnapshot& snapshot)
 
 void apply_delta(WorldSnapshot& baseline, const WorldSnapshot& delta)
 {
+    baseline.party_orders = delta.party_orders;
     baseline.tick_count = delta.tick_count;
     baseline.rng_state = delta.rng_state;
     baseline.level_tick_count = delta.level_tick_count;

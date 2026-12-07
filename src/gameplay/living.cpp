@@ -23,6 +23,7 @@
 #include <openglad/core/combat_math.h>
 #include <openglad/core/terrain_types.h>
 #include <openglad/gameplay/families/specials_view.h>
+#include <openglad/gameplay/party_orders.h>
 #include <openglad/gameplay/families/family_registry.h>
 #include <openglad/gameplay/script/family_hooks.h>
 #include <openglad/gameplay/families/weapon_family_descriptor.h>
@@ -464,6 +465,9 @@ bool living::act_round()
 		return turn(enddir());
 
 
+	if (og::sim::party_order_tick(*current_game->world, *this))
+		return 1;
+
 	// Are we performing some action?
 	// rule: A walker with queued commands carries them out before its AI; a command step that does
 	//   something ends the act.
@@ -585,7 +589,7 @@ bool living::act_round()
 						//   the bot's act.
 						// tests: LivingActFlow.a_cast_that_refuses_after_the_gates_yes_takes_the_ordinary_act_with_the_setting_on
 						// tests: LivingActFlow.a_roll_the_gate_refuses_takes_the_ordinary_act_with_the_setting_on
-						if (check_special() )
+						if (og::sim::party_order_allows_special(*current_game->world, *this) && check_special() )
 						{
 							// rule: A bot that rolled a slot casts it only if its gate
 							//   (check_special) says yes; a gate refusal is traced 'special held';
@@ -732,6 +736,8 @@ bool living::walk(float x, float y)
 	//  lastx = x;
 	//  lasty = y;
 
+	if (!og::sim::party_order_allows_step(*current_game->world, *this, x, y))
+		return false;
 	dir = facing(x, y);
 
 	// rule: A walker steps only when already facing the step's direction; otherwise the walk just
