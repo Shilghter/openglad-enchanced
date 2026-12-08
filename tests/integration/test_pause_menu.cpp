@@ -4489,8 +4489,8 @@ TEST(PausePlayerHandlers, solo_remap_all_includes_three_order_prompts)
     og::ui::install_pause_player_state_for_screen(&state);
     for (int i = 0; i < 11; ++i)
         og::input::testing_push_key_wait_event(key_wait_press(SDLK_ESCAPE));
-    for (const int key : {SDLK_F13, SDLK_F14, SDLK_F15})
-        og::input::testing_push_key_wait_event(key_wait_press(key));
+    for (const SDL_Keycode key : {SDLK_F13, SDLK_F14, SDLK_F15})
+        og::input::testing_push_key_wait_event(key_wait_press(static_cast<int>(key)));
     const auto& spec = og::ui::pause_player_menu_screen_spec();
     EXPECT_EQ(MENU_OK, spec.on_spec_row(og::ui::kPausePlayerRemapIndex, &state));
     EXPECT_EQ(SDLK_F13, get_solo_order_binding(4, 0));

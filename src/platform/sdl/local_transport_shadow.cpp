@@ -2168,7 +2168,8 @@ bool local_transport_shadow_remove_local_player(GameSession& session,
             static_cast<unsigned char>(old_count - 1);
         og::sim::set_party_orders_enabled(
             server_screen->world(), old_count - 1 == 1 &&
-                !runtime->networked && !runtime->isolated_company &&
+                !runtime->networked &&
+                !og::ui::is_versus_campaign(server_screen->save_data) &&
                 (server_screen->world().type & GameWorld::TYPE_SCRIPTED) == 0);
         if (runtime->server_session->game_.sim_events != nullptr)
         {
@@ -2439,7 +2440,8 @@ void reset_local_transport_shadow(GameSession& session,
         if (!session.replay_playback_active_)
             og::sim::set_party_orders_enabled(
                 server_screen->world(), !runtime->networked &&
-                    !runtime->isolated_company && player_count == 1 &&
+                    !spectator_autoplay && player_count == 1 &&
+                    !og::ui::is_versus_campaign(server_screen->save_data) &&
                     (server_screen->world().type & GameWorld::TYPE_SCRIPTED) == 0);
         // The recorder captures the display world immediately after install.
         gameplay_screen.world().party_orders = server_screen->world().party_orders;
