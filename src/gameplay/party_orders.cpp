@@ -12,17 +12,17 @@ walker* hero_for(GameWorld& world) {
         if (ob && ob->user() == 0 && !ob->dead() && !ob->hidden() && !ob->dormant()) return ob.get();
     return nullptr;
 }
-bool member(const walker& w, const walker* hero) {
+bool member(const GameWorld& world, const walker& w, const walker* hero) {
     return &w != hero && w.query_order() == Order::Living && w.myguy &&
         w.user() == -1 && w.act_type() != ACT_CONTROL && w.act_type() != ACT_SIT &&
         !w.dead() && !w.hidden() && !w.dormant() &&
-        (hero ? w.is_friendly(hero) : w.team_num() == 0);
+        (hero ? w.is_friendly(hero) : w.is_friendly_to_team(static_cast<unsigned char>(world.my_team)));
 }
 bool anchor(GameWorld& world, walker& w, float& x, float& y, short& floor) {
     const auto& order = world.party_orders;
     if (!order.enabled || (order.order != PartyOrder::Follow && order.order != PartyOrder::Guard)) return false;
     walker* hero = hero_for(world);
-    if (!member(w, hero)) return false;
+    if (!member(world, w, hero)) return false;
     if (order.order == PartyOrder::Follow) {
         if (!hero) return false;
         x = hero->xpos(); y = hero->ypos(); floor = hero->floor();
@@ -67,7 +67,7 @@ void apply_party_order(GameWorld& world, PartyOrder order, walker& hero) {
         world.party_orders.y = static_cast<short>(hero.ypos());
         world.party_orders.floor = hero.floor();
     }
-    for (const auto& ob : world.oblist) if (ob && member(*ob, &hero)) {
+    for (const auto& ob : world.oblist) if (ob && member(world, *ob, &hero)) {
         clear_voluntary(*ob);
         ob->path_to_foe.clear();
         ob->set_foe(nullptr);
@@ -84,7 +84,7 @@ void update_party_order_members(GameWorld& world) {
     const bool active = world.party_orders.order == PartyOrder::Follow || world.party_orders.order == PartyOrder::Guard;
     for (const auto& ob : world.oblist) {
         if (!ob) continue;
-        const bool eligible = active && member(*ob, hero) &&
+        const bool eligible = active && member(world, *ob, hero) &&
             (hero || world.party_orders.order == PartyOrder::Guard);
         if (eligible == ob->party_order_eligible()) continue;
         ob->set_party_order_eligible(eligible);
@@ -109,7 +109,7 @@ bool party_order_tick(GameWorld& world, walker& w) {
     float x, y; short floor;
     if (!anchor(world, w, x, y, floor)) {
         return world.party_orders.enabled && world.party_orders.order == PartyOrder::Follow &&
-            !hero_for(world) && member(w, nullptr) && !forced(w);
+            !hero_for(world) && member(world, w, nullptr) && !forced(w);
     }
     if (forced(w)) return false;
     const float d = distance(w.xpos(), w.ypos(), x, y);
@@ -173,6 +173,9 @@ bool party_order_allows_special(GameWorld& world, walker& w) {
 bool party_order_allows_step(GameWorld& world, walker& w, float dx, float dy) {
     float x, y; short floor;
     if (!anchor(world, w, x, y, floor) || forced(w) || w.party_return_step()) return true;
+    // Regrouping movement follows only a planned route; failed replans may
+    // still permit defense, but AI retries must not wander off route.
+    if (w.party_regrouping()) return false;
     const float old_distance = distance(w.xpos(), w.ypos(), x, y);
     const float next_distance = distance(w.xpos()+dx, w.ypos()+dy, x, y);
     if (w.floor() != floor || next_distance <= 8 * GRID_SIZE || next_distance < old_distance) return true;
