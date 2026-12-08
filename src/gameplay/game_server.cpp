@@ -241,7 +241,7 @@ bool player_input_has_activity(const PlayerInput& input)
             return true;
     }
     // New Ability Select: a belt entry is activity too.
-    return input.belt_cast != 0 || input.party_order != PartyOrder::None;
+    return input.belt_cast != 0 || input.party_order != og::sim::PartyOrder::None;
 }
 
 const PlayerInput& select_player_input(const InputState& input,
@@ -490,7 +490,7 @@ std::string player_name_from_control(const walker* control,
 // entry each tick, exactly as a held classic Special repeats.
 void clear_pressed(PlayerInput& input)
 {
-    input.party_order = PartyOrder::None;
+    input.party_order = og::sim::PartyOrder::None;
     for (bool& pressed : input.pressed)
         pressed = false;
 }
