@@ -36,12 +36,19 @@ bool forced(const walker& w) {
     const auto& c = w.stats()->commands.front();
     return c.forced && (c.commandtype == COMMAND_WALK || c.commandtype == COMMAND_FOLLOW);
 }
-void clear_voluntary(walker& w) {
+void clear_voluntary(walker& w, bool supersede_follow = false) {
     auto& commands = w.stats()->commands;
-    auto end = commands.begin();
-    while (end != commands.end() && end->forced &&
-           (end->commandtype == COMMAND_WALK || end->commandtype == COMMAND_FOLLOW)) ++end;
-    commands.erase(end, commands.end());
+    if (supersede_follow) {
+        // A newly issued party order replaces Yo, but not forced reactions.
+        commands.remove_if([](const auto& c) {
+            return !c.forced || c.commandtype != COMMAND_WALK;
+        });
+    } else {
+        auto end = commands.begin();
+        while (end != commands.end() && end->forced &&
+               (end->commandtype == COMMAND_WALK || end->commandtype == COMMAND_FOLLOW)) ++end;
+        commands.erase(end, commands.end());
+    }
     w.set_current_weapon(w.default_weapon());
     w.set_leader(nullptr);
 }
@@ -68,7 +75,7 @@ void apply_party_order(GameWorld& world, PartyOrder order, walker& hero) {
         world.party_orders.floor = hero.floor();
     }
     for (const auto& ob : world.oblist) if (ob && member(world, *ob, &hero)) {
-        clear_voluntary(*ob);
+        clear_voluntary(*ob, true);
         ob->path_to_foe.clear();
         ob->set_foe(nullptr);
         const bool returning = (order == PartyOrder::Follow || order == PartyOrder::Guard) &&

@@ -1517,6 +1517,8 @@ TEST(SimWorldHeadless, party_orders_capture_guard_and_preserve_forced_reactions)
     ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
     hero->setxy(120, 144);
     ally->set_action(ACTION_FOLLOW);
+    ally->set_leader(hero);
+    ally->stats()->force_command(COMMAND_FOLLOW, 100, 0, 0);
     ally->stats()->force_command(COMMAND_WALK, 5, 1, 0);
     og::sim::set_party_orders_enabled(t.world(), true);
     og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
@@ -1526,9 +1528,17 @@ TEST(SimWorldHeadless, party_orders_capture_guard_and_preserve_forced_reactions)
     EXPECT_EQ(ally->action(), 0);
     ASSERT_EQ(ally->stats()->commands.size(), 1u);
     EXPECT_TRUE(ally->stats()->commands.front().forced);
+    EXPECT_EQ(COMMAND_WALK, ally->stats()->commands.front().commandtype);
+    EXPECT_EQ(nullptr, ally->leader());
     og::sim::apply_party_order(t.world(), og::sim::PartyOrder::ActAtWill, *hero);
     EXPECT_EQ(t.world().party_orders.order, og::sim::PartyOrder::ActAtWill);
     EXPECT_FALSE(ally->party_regrouping());
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    ally->stats()->force_command(COMMAND_FOLLOW, 100, 0, 0);
+    ally->set_leader(hero);
+    EXPECT_FALSE(og::sim::party_order_tick(t.world(), *ally));
+    EXPECT_EQ(COMMAND_FOLLOW, ally->stats()->commands.front().commandtype);
+    EXPECT_EQ(hero, ally->leader());
 }
 
 TEST(SimWorldHeadless, party_guard_leash_latches_on_crossing_and_releases_at_four_tiles)
