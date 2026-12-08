@@ -286,10 +286,12 @@ Sint32 display_settings_options(); // the DISPLAY subscreen blocking loop
 // and call them directly.
 Sint32 toggle_player_control_mode(Sint32 arg);
 Sint32 edit_player_keymap(Sint32 arg);
+Sint32 edit_player_keymap(Sint32 arg, bool solo_orders);
 // The same remap wizard with a caller-supplied per-poll callback (the pause
 // menu pumps the paused transport there; false cancels the prompt sequence).
 Sint32 edit_player_keymap_with_poll(Sint32 arg,
-                                    KeyWaitPollCallback poll_callback);
+                                    KeyWaitPollCallback poll_callback,
+                                    bool solo_orders = false);
 // #358: one key, from a click on its line in the binding panel: the REMAP
 // prompt for that key alone (label from the wizard's own table), then the
 // key wait. False when the key is not one the seat's mode and the setting
@@ -310,6 +312,9 @@ void save_player_keys_after_remap(int player_index);
 // lines above. An out-of-range player gives no lines. (The joined one-line
 // form went with the global CONTROLS screen — the only thing that drew it.)
 std::string solo_order_key_display_name(int order_index);
+std::string solo_fire_key_display_name();
+bool rebind_solo_order(int order_index);
+bool rebind_solo_order_with_poll(int order_index, KeyWaitPollCallback poll_callback);
 std::vector<std::string> build_player_control_summary_lines(int player_index, bool remap_mode);
 std::string player_control_key_display_name(int player_index, int key_enum);
 Sint32 overscan_adjust(Sint32 arg);

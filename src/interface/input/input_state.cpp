@@ -610,6 +610,31 @@ int get_solo_order_binding(int mode, int order_index)
     return hw().solo_order_keys[mode == 8 ? 1 : 0][order_index];
 }
 
+int effective_solo_fire_binding()
+{
+    const int fire = get_player_key_binding_for_mode(0, 4, KEY_FIRE);
+    for (int key = 0; key < NUM_KEYS; ++key)
+        if (key != KEY_FIRE && get_player_key_binding_for_mode(0, 4, key) == KEYCODE_SPACE)
+            return fire;
+    return (fire == KEYCODE_LCTRL || fire == KEYCODE_z) ? KEYCODE_SPACE : fire;
+}
+
+int effective_solo_order_binding(int mode, int order_index)
+{
+    const int binding = get_solo_order_binding(mode, order_index);
+    if (binding == KEYCODE_UNKNOWN)
+        return binding;
+    for (int key = 0; key < NUM_KEYS; ++key)
+    {
+        const int mapped = mode == 4 && key == KEY_FIRE
+            ? effective_solo_fire_binding()
+            : get_player_key_binding_for_mode(0, mode, key);
+        if (mapped == std::abs(binding))
+            return KEYCODE_UNKNOWN;
+    }
+    return binding;
+}
+
 void set_solo_order_binding(int mode, int order_index, int keycode)
 {
     if (order_index >= 0 && order_index < 3)
@@ -788,22 +813,6 @@ void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
                 : parse_int_strict(stored).value_or(KEYCODE_UNKNOWN);
             if (binding == std::numeric_limits<int>::min())
                 binding = KEYCODE_UNKNOWN;
-            // Unconfigured defaults yield to existing bindings. Fire's
-            // factory key is freed only when solo can actually use Space.
-            bool space_free = true;
-            for (int key = 0; key < NUM_KEYS; ++key)
-                if (key != KEY_FIRE && hw().player_mode_keys[0][mode][key] == KEYCODE_SPACE)
-                    space_free = false;
-            if (stored.empty())
-                for (int key = 0; key < NUM_KEYS; ++key)
-                {
-                    if (mode == 0 && key == KEY_FIRE && space_free &&
-                        (hw().player_mode_keys[0][mode][key] == KEYCODE_LCTRL ||
-                         (web_mode && hw().player_mode_keys[0][mode][key] == KEYCODE_z)))
-                        continue;
-                    if (hw().player_mode_keys[0][mode][key] == std::abs(binding))
-                        binding = KEYCODE_UNKNOWN;
-                }
             hw().solo_order_keys[mode][order] = binding;
         }
 

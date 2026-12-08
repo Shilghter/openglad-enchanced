@@ -281,11 +281,12 @@ TEST(InputStateNet, deserialize_rejects_wrong_size_version_type_and_length)
         og::sim::deserialize_input(
             std::span<const std::uint8_t>(bytes.data(), bytes.size() - 1))
             .has_value());
-    // A protocol-v21 frame (21-byte payload, no belt bytes) is too short.
-    ASSERT_EQ(28u, bytes.size() - 1);
+    ASSERT_EQ(32u, bytes.size() - 1);
+    // Protocol v21 had a 21-byte payload, with no belt or party-order bytes.
+    constexpr std::size_t kV21MessageSize = og::sim::kTransportHeaderSize + 21;
     ASSERT_FALSE(
         og::sim::deserialize_input(
-            std::span<const std::uint8_t>(bytes.data(), bytes.size() - 4))
+            std::span<const std::uint8_t>(bytes.data(), kV21MessageSize))
             .has_value());
 
     auto bad_version = bytes;

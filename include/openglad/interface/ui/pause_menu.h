@@ -110,7 +110,8 @@ inline constexpr int kPausePlayerHudScoreIndex = 10;
 inline constexpr int kPausePlayerCellFirstIndex = 11;
 inline constexpr int kPausePlayerAbilitiesIndex = 27;
 inline constexpr int kPausePlayerKeymapIndex = 28;
-inline constexpr int kPausePlayerButtonCount = 29;
+inline constexpr int kPausePlayerSoloFirstIndex = 29;
+inline constexpr int kPausePlayerButtonCount = 32;
 
 // One local seat shown as a PAUSED-screen player row: the controller-profile
 // slot this machine samples (seat) and the displayed P# (global player index

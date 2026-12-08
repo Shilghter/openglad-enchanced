@@ -5745,6 +5745,52 @@ TEST(GameLoop, local_transport_shadow_send_input_reaches_the_server_and_finish_t
     game_screen->world().delete_objects();
 }
 
+TEST(GameLoop, solo_party_orders_cross_local_transport_to_display)
+{
+    screen* const display = og::runtime::current_session->myscreen_;
+    ASSERT_NE(nullptr, display);
+    display->save_data.reset();
+    display->save_data.current_campaign = "gladiator";
+    display->save_data.current_levels["gladiator"] = 1;
+    display->save_data.scen_num = 1;
+    display->save_data.numplayers = 1;
+    ASSERT_TRUE(display->save_data.save("save0"));
+    glad_init();
+    ASSERT_NE(nullptr, og::runtime::current_game_session);
+    auto& session = *og::runtime::current_game_session;
+    struct Cleanup {
+        og::runtime::GameSession& session;
+        screen& display;
+        ~Cleanup() {
+            og::runtime::clear_local_transport_shadow(session);
+            display.world().delete_objects();
+        }
+    } cleanup{session, *display};
+    ASSERT_TRUE(og::runtime::local_transport_active(session));
+    screen* const server = og::runtime::local_transport_shadow_testing_server_screen(session);
+    ASSERT_NE(nullptr, server);
+    ASSERT_TRUE(server->world().party_orders.enabled);
+    std::uint32_t tick = 0;
+    const auto pump = [&](og::sim::PartyOrder order) {
+        InputState input{};
+        input.players[0].party_order = order;
+        og::runtime::local_transport_shadow_send_input(session, input, tick++);
+        og::runtime::local_transport_shadow_finish_tick(session);
+    };
+    for (int i = 0; i < 8; ++i)
+        pump(og::sim::PartyOrder::None);
+    for (const auto order : {og::sim::PartyOrder::Guard, og::sim::PartyOrder::Follow,
+                             og::sim::PartyOrder::ActAtWill})
+    {
+        pump(order);
+        for (int i = 0; i < 4; ++i)
+            pump(og::sim::PartyOrder::None);
+        EXPECT_EQ(order, server->world().party_orders.order);
+        EXPECT_EQ(order, display->world().party_orders.order);
+        EXPECT_EQ(server->world().party_orders, display->world().party_orders);
+    }
+}
+
 // P13: the local transport shadow drives EVERY SDL session (single player,
 // split screen, networked host). The sim pushes floating damage numbers onto
 // the AUTHORITATIVE walkers; the display renders the mirror. This pins the

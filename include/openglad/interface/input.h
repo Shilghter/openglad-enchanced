@@ -282,6 +282,8 @@ inline constexpr int NUM_KEYS                = 19;
 // Solo party bindings use a negative keycode for a mapped-Shifter chord.
 // Index order is Guard, Act at will, Follow.
 int get_solo_order_binding(int mode, int order_index);
+int effective_solo_order_binding(int mode, int order_index);
+int effective_solo_fire_binding();
 void set_solo_order_binding(int mode, int order_index, int keycode);
 
 enum class ControlDirectionMode : int

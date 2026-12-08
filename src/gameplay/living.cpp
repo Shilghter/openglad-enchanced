@@ -23,7 +23,6 @@
 #include <openglad/core/combat_math.h>
 #include <openglad/core/terrain_types.h>
 #include <openglad/gameplay/families/specials_view.h>
-#include <openglad/gameplay/party_orders.h>
 #include <openglad/gameplay/families/family_registry.h>
 #include <openglad/gameplay/script/family_hooks.h>
 #include <openglad/gameplay/families/weapon_family_descriptor.h>
@@ -463,11 +462,8 @@ bool living::act_round()
 	// tests: SemAi2.a_walker_not_facing_its_goal_spends_its_act_turning_one_notch
 	if (curdir() != enddir() && query_order() == Order::Living)
 		return turn(enddir());
-
-
 	if (og::sim::party_order_tick(*current_game->world, *this))
 		return 1;
-
 	// Are we performing some action?
 	// rule: A walker with queued commands carries them out before its AI; a command step that does
 	//   something ends the act.
@@ -731,11 +727,9 @@ bool living::walk(float x, float y)
 	short dir;
 	//  short newdir, newcurdir;
 	//  short distance; // distance between current and desired facings
-
 	// Repeat last walk.
 	//  lastx = x;
 	//  lasty = y;
-
 	if (!og::sim::party_order_allows_step(*current_game->world, *this, x, y))
 		return false;
 	dir = facing(x, y);

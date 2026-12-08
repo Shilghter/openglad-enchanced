@@ -2306,7 +2306,8 @@ TEST(InputKeybinds, solo_orders_preserve_other_bindings_and_persist_by_mode)
     load_player_control_settings_from_cfg(config, false);
     EXPECT_EQ(KEYCODE_z, get_solo_order_binding(4, 0));
     EXPECT_EQ(-KEYCODE_z, get_solo_order_binding(4, 1));
-    EXPECT_EQ(KEYCODE_UNKNOWN, get_solo_order_binding(4, 2));
+    EXPECT_EQ(KEYCODE_x, get_solo_order_binding(4, 2));
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 2));
     EXPECT_EQ(KEYCODE_x, get_player_key_binding_for_mode(0, 4, KEY_UP));
     EXPECT_EQ(KEYCODE_k, get_solo_order_binding(8, 0));
     EXPECT_EQ(KEYCODE_l, get_solo_order_binding(8, 1));
@@ -2322,4 +2323,13 @@ TEST(InputKeybinds, solo_orders_preserve_other_bindings_and_persist_by_mode)
     EXPECT_EQ(-KEYCODE_F9, get_solo_order_binding(4, 1));
     EXPECT_EQ(KEYCODE_F10, get_solo_order_binding(8, 1));
     EXPECT_EQ(KEYCODE_x, get_player_key_binding_for_mode(0, 4, KEY_UP));
+    EXPECT_EQ(KEYCODE_SPACE, effective_solo_fire_binding());
+    set_player_control_mode(0, 4);
+    set_player_key_binding(0, KEY_UP, KEYCODE_F9);
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 1));
+    EXPECT_EQ(-KEYCODE_F9, get_solo_order_binding(4, 1));
+    set_player_key_binding(0, KEY_UP, KEYCODE_x);
+    EXPECT_EQ(-KEYCODE_F9, effective_solo_order_binding(4, 1));
+    set_player_key_binding(0, KEY_UP, KEYCODE_SPACE);
+    EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
 }

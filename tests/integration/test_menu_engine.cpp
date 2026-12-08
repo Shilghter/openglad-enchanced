@@ -3681,10 +3681,23 @@ TEST(MenuEngine, seat_settings_registry_and_player_control_ownership)
     const og::ui::MenuScreenSpec& seat =
         og::ui::seat_settings_menu_screen_spec();
     // Twelve rows, the sixteen #358 key cells (12..27) and the KEYMAP door
-    // (28): the final table the pause player screen shares.
-    EXPECT_EQ(29, kSeatSettingsButtonCount);
+    // (28), followed by three solo-order remap cells (29..31).
+    EXPECT_EQ(32, kSeatSettingsButtonCount);
     EXPECT_EQ(12, kSeatSettingsCellFirstRow);
     EXPECT_EQ(28, kSeatSettingsKeymapRow);
+    EXPECT_EQ(29, kSeatSettingsSoloFirstRow);
+    for (int order = 0; order < 3; ++order) {
+        const auto& row = seat.rows[kSeatSettingsSoloFirstRow + order];
+        EXPECT_EQ(std::format("seat_solo_order_{}", order), row.id);
+        EXPECT_EQ(kSeatSettingsSoloFirstRow + order, row.arg);
+        EXPECT_EQ(ButtonAction::MenuSpecRow, row.action);
+        EXPECT_EQ(14 + 64 * order, row.x);
+        EXPECT_EQ(81, row.y);
+        EXPECT_EQ(64, row.w);
+        EXPECT_EQ(8, row.h);
+        EXPECT_TRUE(row.no_draw);
+        EXPECT_TRUE(row.cell_highlight);
+    }
     EXPECT_EQ(kSeatSettingsButtonCount, seat.row_count)
         << "the seat screen ships exactly the rows below";
     EXPECT_STREQ("seat_settings_back", seat.rows[kSeatSettingsBackIndex].id);
@@ -3743,7 +3756,7 @@ TEST(MenuEngine, seat_settings_registry_and_player_control_ownership)
         EXPECT_EQ(zoom_row, spec->rows[kSeatSettingsRemapIndex].nav.down);
         EXPECT_EQ(radar_row, spec->rows[kSeatSettingsResetIndex].nav.down);
         EXPECT_EQ(kSeatSettingsModeIndex, spec->rows[input_row].nav.up);
-        EXPECT_EQ(kSeatSettingsCellFirstRow, spec->rows[input_row].nav.down);
+        EXPECT_EQ(kSeatSettingsSoloFirstRow, spec->rows[input_row].nav.down);
         EXPECT_EQ(-1, spec->rows[input_row].nav.left);
         EXPECT_EQ(zoom_row, spec->rows[input_row].nav.right);
         EXPECT_EQ(kSeatSettingsCellFirstRow + 7,
@@ -5284,6 +5297,14 @@ TEST(MenuEngine, seat_settings_key_cells_nav_and_one_key_rebind)
     EngineTestGuard engine_guard;
     MenuCallbackStateGuard callback_guard;
     SavedControlState saved_controls;
+    auto& save = og::runtime::current_session->myscreen_->save_data;
+    const std::string old_campaign = save.current_campaign;
+    struct RestoreCampaign {
+        SaveData& save;
+        std::string campaign;
+        ~RestoreCampaign() { save.current_campaign = campaign; }
+    } restore_campaign{save, old_campaign};
+    save.current_campaign = "gladiator";
     ASSERT_TRUE(saved_controls.config_file.ready())
         << saved_controls.config_file.error().message();
     FakeLobbyClient lobby;
@@ -5331,8 +5352,8 @@ TEST(MenuEngine, seat_settings_key_cells_nav_and_one_key_rebind)
             }
             // #388: KEYMAP between TEAM and REMOVE on the bottom band.
             EXPECT_FALSE(buttons[kSeatSettingsKeymapRow].hidden);
-            EXPECT_EQ(first, buttons[kSeatSettingsInputRow].nav.down);
-            EXPECT_EQ(first + 8, buttons[kSeatSettingsZoomRow].nav.down);
+            EXPECT_EQ(kSeatSettingsSoloFirstRow, buttons[kSeatSettingsInputRow].nav.down);
+            EXPECT_EQ(kSeatSettingsSoloFirstRow + 2, buttons[kSeatSettingsZoomRow].nav.down);
             EXPECT_EQ(last_movement, buttons[kSeatSettingsTeamIndex].nav.up);
             const int last_action = first + 8 + (ability_select ? 7 : 6);
             EXPECT_EQ(last_action, buttons[kSeatSettingsKeymapRow].nav.up);
@@ -5399,6 +5420,15 @@ TEST(MenuEngine, seat_settings_key_cells_nav_and_one_key_rebind)
                                               ? 8
                                               : 4,
                                           KEY_FIRE)));
+    // The individual Guard cell uses the same key wait and persists its
+    // selected mode without changing the normal FIRE assignment.
+    press.key_sym = SDLK_F17;
+    og::input::testing_push_key_wait_event(press);
+    EXPECT_EQ(MENU_OK, spec.on_spec_row(kSeatSettingsSoloFirstRow, &state));
+    EXPECT_EQ(SDLK_F17, get_solo_order_binding(mode, 0));
+    EXPECT_EQ(std::to_string(SDLK_F17), cfg.get_setting(
+        "controls", std::format("solo_mode{}_order0", mode)));
+    EXPECT_EQ(SDLK_F16, og::runtime::current_session->player_keys_[0][KEY_FIRE]);
     og::input::testing_clear_key_wait_events();
     og::ui::install_seat_settings_state_for_screen(nullptr);
 }

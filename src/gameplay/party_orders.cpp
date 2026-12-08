@@ -164,9 +164,9 @@ bool party_order_tick(GameWorld& world, walker& w) {
 bool party_order_allows_special(GameWorld& world, walker& w) {
     float x, y; short floor;
     if (!anchor(world, w, x, y, floor)) return true;
-    // These stock first slots move the caster by a charge, teleport, tunnel or blink.
+    // These stock first slots move the caster by teleport, tunnel or blink.
     return w.current_special() != 1 ||
-        (w.family() != FAMILY_SOLDIER && w.family() != FAMILY_MAGE &&
+        (w.family() != FAMILY_MAGE &&
          w.family() != FAMILY_SKELETON && w.family() != FAMILY_FAERIE &&
          w.family() != FAMILY_ARCHMAGE);
 }

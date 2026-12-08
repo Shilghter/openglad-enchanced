@@ -628,11 +628,20 @@ TEST(PauseMenuPins, pause_player_exact_table)
                         66, 18, button_action_id(ButtonAction::MenuSpecRow),
                         28, MenuNav{.up = 26, .down = 0, .left = 27,
                                     .right = 5}});
-    ASSERT_EQ(29u, expected.size());
+    expected.push_back({"pause_solo_order_0", "", KEYSTATE_UNKNOWN, 14, 81, 64, 8,
+                        button_action_id(ButtonAction::MenuSpecRow), 29,
+                        MenuNav{.up = 1, .down = 11, .right = 30}});
+    expected.push_back({"pause_solo_order_1", "", KEYSTATE_UNKNOWN, 78, 81, 64, 8,
+                        button_action_id(ButtonAction::MenuSpecRow), 30,
+                        MenuNav{.up = 1, .down = 11, .left = 29, .right = 31}});
+    expected.push_back({"pause_solo_order_2", "", KEYSTATE_UNKNOWN, 142, 81, 64, 8,
+                        button_action_id(ButtonAction::MenuSpecRow), 31,
+                        MenuNav{.up = 6, .down = 19, .left = 30}});
+    ASSERT_EQ(32u, expected.size());
     EXPECT_EQ(11, og::ui::kPausePlayerCellFirstIndex);
     EXPECT_EQ(27, og::ui::kPausePlayerAbilitiesIndex);
     EXPECT_EQ(28, og::ui::kPausePlayerKeymapIndex);
-    EXPECT_EQ(29, og::ui::kPausePlayerButtonCount);
+    EXPECT_EQ(32, og::ui::kPausePlayerButtonCount);
 
     og::ui::install_pause_player_state_for_screen(nullptr);
     const og::ui::MenuScreenSpec& spec =
@@ -648,7 +657,7 @@ TEST(PauseMenuPins, pause_player_exact_table)
         og::ui::materialized_spec_rows(spec);
     for (int i = 0; i < count; ++i)
     {
-        const bool cell = i >= 11 && i < 27;
+        const bool cell = (i >= 11 && i < 27) || (i >= 29 && i < 32);
         EXPECT_EQ(cell, rows[static_cast<std::size_t>(i)]->no_draw)
             << rows[static_cast<std::size_t>(i)]->id;
         EXPECT_EQ(cell, rows[static_cast<std::size_t>(i)]->cell_highlight)
@@ -4458,6 +4467,40 @@ TEST(PausePlayerHandlers, key_wait_accepts_presses_and_drops_repeats)
     EXPECT_FALSE(og::input::accepts_key_wait_event(event));
 }
 
+TEST(PausePlayerHandlers, solo_remap_all_includes_three_order_prompts)
+{
+    KeyCellGuard guard;
+    ScopedAbilitySelect off(false);
+    NumplayersGuard numplayers(1);
+    auto& party = og::runtime::current_session->myscreen_->world().party_orders;
+    const auto old_party = party;
+    struct RestoreParty {
+        og::sim::PartyOrderState& party;
+        og::sim::PartyOrderState saved;
+        ~RestoreParty() { party = saved; }
+    } restore{party, old_party};
+    party.enabled = true;
+    set_player_control_mode(0, 4);
+    g_stub = StubHostState{};
+    PauseMenuHost host = make_stub_host(false, true);
+    og::ui::PausePlayerScreenState state;
+    state.host = &host;
+    state.seat = 0;
+    og::ui::install_pause_player_state_for_screen(&state);
+    for (int i = 0; i < 11; ++i)
+        og::input::testing_push_key_wait_event(key_wait_press(SDLK_ESCAPE));
+    for (const int key : {SDLK_F13, SDLK_F14, SDLK_F15})
+        og::input::testing_push_key_wait_event(key_wait_press(key));
+    const auto& spec = og::ui::pause_player_menu_screen_spec();
+    EXPECT_EQ(MENU_OK, spec.on_spec_row(og::ui::kPausePlayerRemapIndex, &state));
+    EXPECT_EQ(SDLK_F13, get_solo_order_binding(4, 0));
+    EXPECT_EQ(SDLK_F14, get_solo_order_binding(4, 1));
+    EXPECT_EQ(SDLK_F15, get_solo_order_binding(4, 2));
+    EXPECT_EQ(std::to_string(SDLK_F14), cfg.get_setting("controls", "solo_mode4_order1"));
+    EXPECT_EQ(0, og::input::testing_pending_key_wait_events());
+    og::ui::install_pause_player_state_for_screen(nullptr);
+}
+
 // One cell, one key: the FIRE line's cell binds the key pressed at its
 // prompt to FIRE, and the save writes it through to the controls block.
 //
@@ -4698,8 +4741,11 @@ TEST(PauseMenuNav, pause_player_key_cells_route_around_hidden_cells)
                 EXPECT_FALSE(buttons[og::ui::kPausePlayerAbilitiesIndex].hidden);
                 EXPECT_FALSE(buttons[og::ui::kPausePlayerKeymapIndex].hidden);
                 const auto& b = buttons;
-                EXPECT_EQ(movement.front(), b[og::ui::kPausePlayerInputIndex].nav.down);
-                EXPECT_EQ(actions.front(), b[og::ui::kPausePlayerZoomIndex].nav.down);
+                const bool solo_cells = !b[og::ui::kPausePlayerSoloFirstIndex].hidden;
+                EXPECT_EQ(solo_cells ? og::ui::kPausePlayerSoloFirstIndex : movement.front(),
+                          b[og::ui::kPausePlayerInputIndex].nav.down);
+                EXPECT_EQ(solo_cells ? og::ui::kPausePlayerSoloFirstIndex + 2 : actions.front(),
+                          b[og::ui::kPausePlayerZoomIndex].nav.down);
                 // Down out of MOVEMENT is ABILITIES; out of ACTIONS it is
                 // REMOVE, or KEYMAP when REMOVE is gone.
                 const int movement_exit = og::ui::kPausePlayerAbilitiesIndex;

@@ -6,7 +6,6 @@
  * (at your option) any later version.
  */
 #include <openglad/gameplay/game_world.h>
-#include <openglad/gameplay/party_orders.h>
 #include "sim_random_state.h"
 
 #include <openglad/core/constants.h>
@@ -2760,9 +2759,7 @@ void GameWorld::tick()
               static_cast<unsigned>(ob->spawn_delay()),
               static_cast<unsigned>(level_tick_count_));
     };
-
     og::sim::update_party_order_members(*this);
-
     // --- Entity act phase ---
     // plumbing: entity act phase over oblist; see below
     for (auto& uptr : oblist)

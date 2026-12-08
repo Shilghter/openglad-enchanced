@@ -613,6 +613,14 @@ RowState pause_binding_cell_state(const MenuLabelContext& /*context*/)
 // ABILITIES (#376): the character this seat drives. Dimmed with New Ability
 // Select off (there is no layout to edit, design E.1) and while the seat
 // drives no living body. No installed state = the bare spec shape.
+RowState pause_solo_order_state(const MenuLabelContext& /*context*/)
+{
+    return g_pause_player_state == nullptr ||
+           (g_pause_player_state->seat == 0 && !playerHasJoystick(0) &&
+            og::runtime::current_session->myscreen_->world().party_orders.enabled)
+        ? RowState::Visible : RowState::Hidden;
+}
+
 RowState pause_player_abilities_row_state(const MenuLabelContext& /*context*/)
 {
     if (!og::input::ability_select_on())
@@ -746,6 +754,9 @@ constexpr MenuButtonSpec kPausePlayerRows[] = {
              .left = kPausePlayerAbilitiesIndex,
              .right = kPausePlayerRemoveIndex},
      .state_override = &pause_player_keymap_row_state},
+    OG_SOLO_ORDER_CELL("pause", kPausePlayerSoloFirstIndex, 0, pause_solo_order_state, kPausePlayerInputIndex, kPausePlayerCellFirstIndex),
+    OG_SOLO_ORDER_CELL("pause", kPausePlayerSoloFirstIndex, 1, pause_solo_order_state, kPausePlayerInputIndex, kPausePlayerCellFirstIndex),
+    OG_SOLO_ORDER_CELL("pause", kPausePlayerSoloFirstIndex, 2, pause_solo_order_state, kPausePlayerZoomIndex, kPausePlayerCellFirstIndex + 8),
 };
 static_assert(static_cast<int>(std::size(kPausePlayerRows)) ==
               kPausePlayerButtonCount);
@@ -806,6 +817,14 @@ void pause_player_rewire(button* buttons, int count, int& highlighted_button)
     buttons[kPausePlayerBackIndex].nav.up =
         remove_visible ? kPausePlayerRemoveIndex : kPausePlayerHudScoreIndex;
 
+    if (!buttons[kPausePlayerSoloFirstIndex].hidden)
+    {
+        buttons[kPausePlayerInputIndex].nav.down = kPausePlayerSoloFirstIndex;
+        buttons[kPausePlayerZoomIndex].nav.down = kPausePlayerSoloFirstIndex + 2;
+        buttons[kPausePlayerCellFirstIndex].nav.up = kPausePlayerSoloFirstIndex;
+        buttons[kPausePlayerCellFirstIndex + 8].nav.up = kPausePlayerSoloFirstIndex + 2;
+    }
+
     ensure_highlighted_button_visible(buttons, count, highlighted_button);
 }
 
@@ -836,7 +855,8 @@ void pause_player_draw_content(void* screen_state)
 
     // §7.1 unified geometry: the one binding panel both player screens
     // draw (x=12..208, top/bottom aligned with the HUD stack at y=78..161).
-    draw_binding_panel(state->seat, og::input::ability_select_on());
+    draw_binding_panel(state->seat, og::input::ability_select_on(),
+                       scr->world().party_orders.enabled);
 }
 
 bool pause_player_frame_tick(void* screen_state, int /*frame*/)
@@ -931,8 +951,19 @@ Sint32 pause_player_on_spec_row(int row, void* screen_state)
     }
     if (row == kPausePlayerRemapIndex)
     {
-        (void)edit_player_keymap_with_poll(state->seat, &pause_remap_poll);
+        (void)edit_player_keymap_with_poll(
+            state->seat, &pause_remap_poll,
+            pause_solo_order_state({}) == RowState::Visible);
         save_player_keys_after_remap(state->seat);
+        return MENU_OK;
+    }
+    if (row >= kPausePlayerSoloFirstIndex && row < kPausePlayerButtonCount)
+    {
+        if (pause_solo_order_state({}) == RowState::Visible)
+        {
+            (void)rebind_solo_order_with_poll(row - kPausePlayerSoloFirstIndex, &pause_remap_poll);
+            save_player_keys_after_remap(0);
+        }
         return MENU_OK;
     }
     if (row >= kPausePlayerCellFirstIndex &&
@@ -1315,24 +1346,27 @@ bool seat_in_range(int seat)
 }
 } // namespace
 
-void draw_binding_panel(int seat, bool ability_select)
+void draw_binding_panel(int seat, bool ability_select, bool solo)
 {
     screen* const scr = og::runtime::current_session->myscreen_;
     text& mytext = scr->text_normal;
     scr->draw_button(kPlayerScreenColAX, kPlayerScreenPanelTopY,
                      kPlayerScreenPanelRightX, kPlayerScreenPanelBottomY,
                      2, 1);
-    if (seat == 0)
+    if (solo && seat == 0 && !playerHasJoystick(0))
     {
         const auto short_order = [](int index) {
             std::string name = solo_order_key_display_name(index);
             if (name.size() > 6) name.resize(6);
             return name;
         };
-        const std::string orders = std::format("G:{} A:{} F:{}",
-            short_order(0), short_order(1), short_order(2));
-        mytext.write_xy(20, kPlayerScreenPanelHeaderY, DARK_BLUE, "%s",
-                        orders.c_str());
+        constexpr const char* labels[] = {"G", "A", "F"};
+        for (int index = 0; index < 3; ++index)
+        {
+            const std::string order = std::format("{}:{}", labels[index], short_order(index));
+            mytext.write_xy(20 + index * 64, kPlayerScreenPanelHeaderY,
+                            DARK_BLUE, "%s", order.c_str());
+        }
     }
     else
     {
@@ -1353,7 +1387,9 @@ void draw_binding_panel(int seat, bool ability_select)
     // A joystick-driven seat reads its own device bindings (B0/A0+/HU style);
     // the still-stored keyboard names would be a lie while the pad drives.
     const bool joystick = seat_in_range(seat) && playerHasJoystick(seat);
-    const auto binding_value = [seat, joystick](int key) {
+    const auto binding_value = [seat, joystick, solo](int key) {
+        if (solo && seat == 0 && !joystick && key == KEY_FIRE && get_player_control_mode(0) == 4)
+            return solo_fire_key_display_name();
         return joystick
             ? joy_binding_display_name(player_joy[seat].key_type[key],
                                        player_joy[seat].key_index[key])

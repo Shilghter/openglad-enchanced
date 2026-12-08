@@ -163,15 +163,10 @@ void input_state_from_sdl(InputState& out)
         {
             // Preserve a remapped fire key. Only the normal factory fire is
             // substituted in solo, and only if Space is free in the profile.
-            const int fire = input_player_keys()[0][KEY_FIRE];
-            bool space_free = true;
-            for (int key = 0; key < NUM_KEYS; ++key)
-                if (key != KEY_FIRE && input_player_keys()[0][key] == KEYCODE_SPACE)
-                    space_free = false;
-            if (space_free && (fire == KEYCODE_LCTRL || fire == KEYCODE_z))
-                out.players[p].held[KEY_FIRE] =
-                    og::runtime::current_session->keystates_[
-                        og::input_native::scancode_from_key(KEYCODE_SPACE)];
+            const int fire = effective_solo_fire_binding();
+            out.players[p].held[KEY_FIRE] = fire != KEYCODE_UNKNOWN &&
+                og::runtime::current_session->keystates_[
+                    og::input_native::scancode_from_key(fire)];
         }
 
         if (!player_allows_diagonal_movement(p))
@@ -237,7 +232,7 @@ void input_state_from_sdl(InputState& out)
             bool pressed[3] = {};
             for (int order = 0; order < 3; ++order)
             {
-                const int binding = get_solo_order_binding(mode, order);
+                const int binding = effective_solo_order_binding(mode, order);
                 const int key = std::abs(binding);
                 const bool down = solo && key != KEYCODE_UNKNOWN &&
                     og::runtime::current_session->keystates_[
@@ -253,7 +248,7 @@ void input_state_from_sdl(InputState& out)
                 for (int order = 0; order < 3 &&
                      out.players[p].party_order == og::sim::PartyOrder::None; ++order)
                 {
-                    const int binding = get_solo_order_binding(mode, order);
+                    const int binding = effective_solo_order_binding(mode, order);
                     if (pressed[order] && ((pass == 0 && binding < 0 && shift) ||
                                            (pass == 1 && binding > 0)))
                     {

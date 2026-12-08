@@ -429,7 +429,8 @@ inline constexpr int kSeatSettingsHudScoreRow = 11;
 // ABILITIES at 27 there (Base Camp's ABILITIES door is TRAIN).
 inline constexpr int kSeatSettingsCellFirstRow = 12;
 inline constexpr int kSeatSettingsKeymapRow = 28;
-inline constexpr int kSeatSettingsButtonCount = 29;
+inline constexpr int kSeatSettingsSoloFirstRow = 29;
+inline constexpr int kSeatSettingsButtonCount = 32;
 
 // --- §7.1 unified player-screen grid ---------------------------------------
 // One geometry behind BOTH player screens (Base Camp seat settings and the
@@ -545,7 +546,7 @@ std::string format_binding_panel_line(const char* label,
 // The panel itself for a seat: the bevelled box over x 12..208 / y 78..161,
 // the two headers and every line (keyboard names, or the device's for a
 // joystick seat; inactive diagonals grey "--").
-void draw_binding_panel(int seat, bool ability_select);
+void draw_binding_panel(int seat, bool ability_select, bool solo);
 // The key slot (KEY_*) behind click cell 0..15 (0..7 movement, 8..15 the
 // ACTIONS rows of the setting); -1 for an action cell past the rows.
 int binding_panel_cell_key(int cell, bool ability_select);
@@ -640,6 +641,17 @@ void rewire_player_screen_bottom_band(button* buttons, int count,
                            bottom_right),                                       \
     OG_BINDING_ACTION_CELL(prefix, first, 7, state, zoom, hud_first,           \
                            bottom_right)
+
+// Three interactive cells across the P1 solo-order header.
+#define OG_SOLO_ORDER_CELL(prefix, first, n, state, input, below)             \
+    {.id = prefix "_solo_order_" #n, .label = "",                            \
+     .x = 14 + (n) * 64, .y = kPlayerScreenPanelHeaderY - 1,                  \
+     .w = 64, .h = 8, .action = ButtonAction::MenuSpecRow,                    \
+     .arg = (first) + (n),                                                    \
+     .nav = {.up = (input), .down = (below),                                 \
+             .left = (n) > 0 ? (first) + (n) - 1 : -1,                      \
+             .right = (n) < 2 ? (first) + (n) + 1 : -1},                    \
+     .state_override = &(state), .no_draw = true, .cell_highlight = true}
 
 // --- SCENARIO subscreen layout contract ------------------------------------
 // Positional indices into k_scenariomenu_buttons / picker_scenariomenu_buttons().
