@@ -364,8 +364,10 @@ void run_replay_roundtrip(int player_count)
         recorder.record_input(live_world.tick_count_ + 1, input);
         live_fixture.step_tick(input);
         if (player_count == 1 && input.players[0].party_order != og::sim::PartyOrder::None)
+        {
             EXPECT_EQ(input.players[0].party_order, live_world.party_orders.order)
                 << "recording server must apply the order at tick " << tick;
+        }
         ASSERT_FALSE(live_world.game_ended)
             << "replay test should not end the game early";
         expected_rng_states.push_back(live_world.rng_.state_);

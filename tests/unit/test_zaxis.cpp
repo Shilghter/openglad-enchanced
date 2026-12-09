@@ -9,6 +9,7 @@
 
 #include <openglad/gameplay/walker.h>
 #include <openglad/gameplay/obmap.h>
+#include <openglad/gameplay/party_orders.h>
 #include <openglad/gameplay/statistics.h>
 #include <openglad/gameplay/guy.h>
 #include <openglad/core/pixdefs.h>
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -251,6 +253,57 @@ TEST(ZAxis, cross_floor_ai_chases_foe_through_stair)
            "the target on its own floor instead of routing through the stair";
     EXPECT_LT(best_same_floor_dist, 4 * GRID_SIZE)
         << "skeleton reached the foe's floor but never closed in on the target";
+}
+
+// Follow must path across floors, not stop directly underneath the hero.
+TEST(ZAxis, party_follow_climbs_stair_and_reaches_hero)
+{
+    TestGameWorld tw;
+    GameWorld& w = tw.world();
+    w.set_floor_count(2);
+    w.grid.data[static_cast<std::size_t>(10 + 8 * w.grid.w)] = PIX_ZSTAIR_UP;
+    set_floor1_grid(w, 10, 8, PIX_ZSTAIR_DOWN);
+    w.rng_.state_ = 0x9E3779B9u;
+
+    walker* hero = w.add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = w.add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(nullptr, hero);
+    ASSERT_NE(nullptr, ally);
+    hero->set_user(0);
+    hero->set_act_type(ACT_CONTROL);
+    hero->set_team_num(0);
+    hero->set_real_team_num(0);
+    hero->set_floor(1);
+    hero->setxy(3 * GRID_SIZE, 3 * GRID_SIZE);
+    ally->set_user(-1);
+    ally->set_act_type(ACT_RANDOM);
+    ally->set_team_num(0);
+    ally->set_real_team_num(0);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    ally->set_floor(0);
+    ally->setxy(5 * GRID_SIZE, 5 * GRID_SIZE);
+    og::sim::set_party_orders_enabled(w, true);
+    og::sim::apply_party_order(w, og::sim::PartyOrder::Follow, *hero);
+    og::sim::update_party_order_members(w);
+    ASSERT_TRUE(ally->party_order_eligible());
+    ASSERT_TRUE(ally->party_regrouping());
+
+    // Advance the level clock as the world does so the rotating route probes
+    // visit their candidates while exercising the ordinary living AI act.
+    for (std::uint32_t tick = 0; tick < 2000; ++tick)
+    {
+        w.set_level_tick_count(tick);
+        ally->act();
+        if (ally->floor() == hero->floor() &&
+            std::abs(ally->xpos() - hero->xpos()) +
+                std::abs(ally->ypos() - hero->ypos()) <= 4 * GRID_SIZE)
+            break;
+    }
+    EXPECT_EQ(1, ally->floor()) << "the companion must climb the stair";
+    EXPECT_LE(std::abs(ally->xpos() - hero->xpos()) +
+                  std::abs(ally->ypos() - hero->ypos()),
+              4 * GRID_SIZE)
+        << "the companion must arrive within Follow's four-tile radius";
 }
 
 // REPRODUCTION (moving target): same geometry as the stationary test above, but
