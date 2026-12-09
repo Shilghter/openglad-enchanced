@@ -2337,13 +2337,14 @@ TEST(InputKeybinds, solo_orders_preserve_other_bindings_and_persist_by_mode)
 
 TEST(InputKeybinds, solo_bindings_follow_live_map_and_inactive_saved_map)
 {
+    constexpr int kF20 = static_cast<int>(SDLK_F20);
     FullControlSnapshotGuard guard;
     reset_default_player_controls();
     set_player_control_mode(0, 4);
     auto& active = og::runtime::current_session->player_keys_[0];
-    active[KEY_FIRE] = KEYCODE_F20;
-    set_solo_order_binding(4, 0, KEYCODE_F20);
-    EXPECT_EQ(KEYCODE_F20, effective_solo_fire_binding());
+    active[KEY_FIRE] = kF20;
+    set_solo_order_binding(4, 0, kF20);
+    EXPECT_EQ(kF20, effective_solo_fire_binding());
     EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
     active[KEY_FIRE] = og::input::kWebControlDefaults ? KEYCODE_LCTRL : KEYCODE_z;
     EXPECT_EQ(active[KEY_FIRE], effective_solo_fire_binding());
@@ -2353,8 +2354,8 @@ TEST(InputKeybinds, solo_bindings_follow_live_map_and_inactive_saved_map)
     set_solo_order_binding(4, 0, KEYCODE_SPACE);
     EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
     set_player_control_mode(0, 8);
-    active[KEY_UP] = KEYCODE_F20;
-    set_solo_order_binding(8, 0, KEYCODE_F20);
+    active[KEY_UP] = kF20;
+    set_solo_order_binding(8, 0, kF20);
     EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(8, 0));
     EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
     EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
@@ -2362,6 +2363,7 @@ TEST(InputKeybinds, solo_bindings_follow_live_map_and_inactive_saved_map)
 
 TEST(InputKeybinds, solo_fire_sampling_preserves_touch_and_uses_live_override)
 {
+    constexpr int kF20 = static_cast<int>(SDLK_F20);
     FullControlSnapshotGuard guard;
     auto& enabled = og::runtime::current_session->myscreen_->world().party_orders.enabled;
     struct RestoreEnabled { bool& value; bool old; ~RestoreEnabled() { value = old; } } restore{enabled, enabled};
@@ -2390,7 +2392,7 @@ TEST(InputKeybinds, solo_fire_sampling_preserves_touch_and_uses_live_override)
     EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
     space.set(false);
     ctrl.set(false);
-    og::runtime::current_session->player_keys_[0][KEY_FIRE] = KEYCODE_F20;
+    og::runtime::current_session->player_keys_[0][KEY_FIRE] = kF20;
     f20.set(true);
     input_state_from_sdl(input);
     EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
