@@ -1688,6 +1688,11 @@ TEST(SimWorldHeadless, party_regroup_blocks_voluntary_steps_but_allows_forced_st
     ASSERT_TRUE(ally->party_regrouping());
     EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, -1, 0));
     EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 0, 1));
+    ally->set_curdir(static_cast<signed char>(FACE_LEFT));
+    ally->set_enddir(static_cast<char>(FACE_LEFT));
+    const auto blocked_x = ally->xpos();
+    EXPECT_FALSE(ally->walk(-1, 0));
+    EXPECT_EQ(blocked_x, ally->xpos());
     ally->stats()->force_command(COMMAND_WALK, 5, -1, 0);
     EXPECT_TRUE(og::sim::party_order_allows_step(t.world(), *ally, -1, 0));
     EXPECT_FALSE(og::sim::party_order_tick(t.world(), *ally));

@@ -164,9 +164,9 @@ void input_state_from_sdl(InputState& out)
             // Preserve a remapped fire key. Only the normal factory fire is
             // substituted in solo, and only if Space is free in the profile.
             const int fire = effective_solo_fire_binding();
-            out.players[p].held[KEY_FIRE] = fire != KEYCODE_UNKNOWN &&
-                og::runtime::current_session->keystates_[
-                    og::input_native::scancode_from_key(fire)];
+            out.players[p].held[KEY_FIRE] = input_hardware_state().touch_keystate[p][KEY_FIRE] ||
+                (fire != KEYCODE_UNKNOWN && og::runtime::current_session->keystates_[
+                    og::input_native::scancode_from_key(fire)]);
         }
 
         if (!player_allows_diagonal_movement(p))

@@ -610,13 +610,26 @@ int get_solo_order_binding(int mode, int order_index)
     return hw().solo_order_keys[mode == 8 ? 1 : 0][order_index];
 }
 
+namespace
+{
+int solo_player_binding_for_mode(int mode, int key)
+{
+    if (control_mode_keymap_index(mode) == current_player_mode_keymap_index(0))
+        return og::runtime::current_session->player_keys_[0][key];
+    return get_player_key_binding_for_mode(0, mode, key);
+}
+} // namespace
+
 int effective_solo_fire_binding()
 {
-    const int fire = get_player_key_binding_for_mode(0, 4, KEY_FIRE);
+    const int fire = solo_player_binding_for_mode(4, KEY_FIRE);
     for (int key = 0; key < NUM_KEYS; ++key)
-        if (key != KEY_FIRE && get_player_key_binding_for_mode(0, 4, key) == KEYCODE_SPACE)
+        if (key != KEY_FIRE && solo_player_binding_for_mode(4, key) == KEYCODE_SPACE)
             return fire;
-    return (fire == KEYCODE_LCTRL || fire == KEYCODE_z) ? KEYCODE_SPACE : fire;
+    const int factory_fire = og::input::browser_safe_default_key(
+        0, kModeFourIndex, KEY_FIRE, kDefaultFourDirKeys[0][KEY_FIRE],
+        og::input::kWebControlDefaults);
+    return fire == factory_fire ? KEYCODE_SPACE : fire;
 }
 
 int effective_solo_order_binding(int mode, int order_index)
@@ -628,7 +641,7 @@ int effective_solo_order_binding(int mode, int order_index)
     {
         const int mapped = mode == 4 && key == KEY_FIRE
             ? effective_solo_fire_binding()
-            : get_player_key_binding_for_mode(0, mode, key);
+            : solo_player_binding_for_mode(mode, key);
         if (mapped == std::abs(binding))
             return KEYCODE_UNKNOWN;
     }

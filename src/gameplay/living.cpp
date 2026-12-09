@@ -730,10 +730,11 @@ bool living::walk(float x, float y)
 	// Repeat last walk.
 	//  lastx = x;
 	//  lasty = y;
+	// rule: Regrouping companions refuse voluntary steps outside their planned return.
+	// tests: SimWorldHeadless.party_regroup_blocks_voluntary_steps_but_allows_forced_steps
 	if (!og::sim::party_order_allows_step(*current_game->world, *this, x, y))
 		return false;
 	dir = facing(x, y);
-
 	// rule: A walker steps only when already facing the step's direction; otherwise the walk just
 	//   records the new facing and turns one notch (a seated hero walking by keys does not turn
 	//   here, its act turns it, so it never turns twice in one tick).
@@ -752,7 +753,6 @@ bool living::walk(float x, float y)
 		{
 			return 0;
 		}
-
 			// Here we check if the move is valid
 			// Normally we would check if the object at this grid point
 			//    is passable (I cheated for now)

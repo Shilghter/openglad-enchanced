@@ -666,7 +666,6 @@ SimInputResult sim_process_player_input(
     // tests: ViewInputPaths.view_input_special_switch_cycles_the_current_special
     if (!pi.was_pressed(InputAction::SwitchSpecial))
         debounce.changedspec = 0;
-
     // rule: Switch Special advances once per press (debounced until released).
     // tests: SimInputHandler.sim_input_switch_special_wraps_and_debounces
     // tests: ViewInputPaths.view_input_special_switch_cycles_the_current_special
@@ -683,7 +682,8 @@ SimInputResult sim_process_player_input(
     // tests: SimInputHandler.sim_input_yell_sets_follow_and_notification
     if (control->yo_delay() > 0)
         control->set_yo_delay(control->yo_delay() - 1);
-
+    // rule: An enabled party applies valid player orders to its controlled hero.
+    // tests: GameLoop.solo_party_orders_cross_local_transport_to_display
     if (level.party_orders.enabled && control != nullptr &&
         pi.party_order >= og::sim::PartyOrder::Follow &&
         pi.party_order <= og::sim::PartyOrder::ActAtWill)

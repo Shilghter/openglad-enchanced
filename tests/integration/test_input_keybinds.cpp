@@ -1,6 +1,7 @@
 #include <openglad/gameplay/input_action.h>
 #include <openglad/gameplay/input_state.h>
 #include <openglad/interface/input.h>
+#include <openglad/interface/screen.h>
 #include <openglad/interface/input_hardware_state.h>
 #include <openglad/interface/input_mappings.h>
 #include <openglad/interface/button.h>
@@ -2332,4 +2333,68 @@ TEST(InputKeybinds, solo_orders_preserve_other_bindings_and_persist_by_mode)
     EXPECT_EQ(-KEYCODE_F9, effective_solo_order_binding(4, 1));
     set_player_key_binding(0, KEY_UP, KEYCODE_SPACE);
     EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
+}
+
+TEST(InputKeybinds, solo_bindings_follow_live_map_and_inactive_saved_map)
+{
+    FullControlSnapshotGuard guard;
+    reset_default_player_controls();
+    set_player_control_mode(0, 4);
+    auto& active = og::runtime::current_session->player_keys_[0];
+    active[KEY_FIRE] = KEYCODE_F20;
+    set_solo_order_binding(4, 0, KEYCODE_F20);
+    EXPECT_EQ(KEYCODE_F20, effective_solo_fire_binding());
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
+    active[KEY_FIRE] = og::input::kWebControlDefaults ? KEYCODE_LCTRL : KEYCODE_z;
+    EXPECT_EQ(active[KEY_FIRE], effective_solo_fire_binding());
+    active[KEY_FIRE] = KEYCODE_LCTRL;
+    active[KEY_UP] = KEYCODE_SPACE;
+    EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
+    set_solo_order_binding(4, 0, KEYCODE_SPACE);
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
+    set_player_control_mode(0, 8);
+    active[KEY_UP] = KEYCODE_F20;
+    set_solo_order_binding(8, 0, KEYCODE_F20);
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(8, 0));
+    EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
+}
+
+TEST(InputKeybinds, solo_fire_sampling_preserves_touch_and_uses_live_override)
+{
+    FullControlSnapshotGuard guard;
+    auto& enabled = og::runtime::current_session->myscreen_->world().party_orders.enabled;
+    struct RestoreEnabled { bool& value; bool old; ~RestoreEnabled() { value = old; } } restore{enabled, enabled};
+    enabled = true;
+    reset_default_player_controls();
+    disablePlayerJoystick(0);
+    set_player_control_mode(0, 4);
+    KeyStateGuard ctrl(SDL_SCANCODE_LCTRL);
+    KeyStateGuard space(SDL_SCANCODE_SPACE);
+    KeyStateGuard f20(SDL_SCANCODE_F20);
+    ctrl.set(false);
+    space.set(false);
+    f20.set(false);
+    InputState input{};
+    input.clear();
+    auto& touch = input_hardware_state().touch_keystate[0][KEY_FIRE];
+    touch = true;
+    input_state_from_sdl(input);
+    EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
+    touch = false;
+    ctrl.set(true);
+    input_state_from_sdl(input);
+    EXPECT_FALSE(input.players[0].held[KEY_FIRE]);
+    space.set(true);
+    input_state_from_sdl(input);
+    EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
+    space.set(false);
+    ctrl.set(false);
+    og::runtime::current_session->player_keys_[0][KEY_FIRE] = KEYCODE_F20;
+    f20.set(true);
+    input_state_from_sdl(input);
+    EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
+    f20.set(false);
+    input_state_from_sdl(input);
+    EXPECT_FALSE(input.players[0].held[KEY_FIRE]);
 }
