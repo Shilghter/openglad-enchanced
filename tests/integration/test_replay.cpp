@@ -315,6 +315,8 @@ void run_replay_roundtrip(int player_count)
         capture_view_control_ids(game_screen, player_count);
     const std::vector<short> player_teams =
         capture_view_teams(game_screen, player_count);
+    if (player_count == 1)
+        live_screen_world.party_orders.enabled = true;
     const og::sim::WorldSnapshot seeded_snapshot =
         og::sim::peek_keyframe_snapshot(live_screen_world);
 
@@ -322,6 +324,9 @@ void run_replay_roundtrip(int player_count)
         make_replay_fixture_config(player_count, player_teams));
     initialize_fixture_world(live_fixture, seeded_snapshot);
     expect_fixture_controls_match(live_fixture, expected_control_ids);
+    if (player_count == 1)
+        live_fixture.server().mark_peer_local(
+            live_fixture.client_transport(0).local_peer_id());
 
     GameWorld& live_world = live_fixture.server_world();
     ASSERT_EQ(kReplayLevel, live_world.id);
@@ -350,8 +355,17 @@ void run_replay_roundtrip(int player_count)
     for (int tick = 0; tick < kReplayTicks; ++tick)
     {
         populate_chaotic_input(input, tick, player_count);
+        if (player_count == 1)
+        {
+            if (tick == 5) input.players[0].party_order = og::sim::PartyOrder::Follow;
+            if (tick == 15) input.players[0].party_order = og::sim::PartyOrder::Guard;
+            if (tick == 25) input.players[0].party_order = og::sim::PartyOrder::ActAtWill;
+        }
         recorder.record_input(live_world.tick_count_ + 1, input);
         live_fixture.step_tick(input);
+        if (player_count == 1 && input.players[0].party_order != og::sim::PartyOrder::None)
+            EXPECT_EQ(input.players[0].party_order, live_world.party_orders.order)
+                << "recording server must apply the order at tick " << tick;
         ASSERT_FALSE(live_world.game_ended)
             << "replay test should not end the game early";
         expected_rng_states.push_back(live_world.rng_.state_);
@@ -449,6 +463,9 @@ void run_replay_roundtrip(int player_count)
         make_replay_fixture_config(player_count, player_teams));
     initialize_fixture_world(replay_fixture, player.initial_snapshot());
     expect_fixture_controls_match(replay_fixture, expected_control_ids);
+    if (player_count == 1)
+        replay_fixture.server().mark_peer_local(
+            replay_fixture.client_transport(0).local_peer_id());
     GameWorld& replay_world = replay_fixture.server_world();
 
     std::size_t replay_tick_index = 0;
@@ -460,6 +477,15 @@ void run_replay_roundtrip(int player_count)
 
         ASSERT_EQ(replay_world.tick_count_ + 1, frame->tick);
         replay_fixture.step_tick(frame->input);
+        if (player_count == 1 && (replay_tick_index == 5 || replay_tick_index == 15 || replay_tick_index == 25))
+        {
+            const auto expected = replay_tick_index == 5 ? og::sim::PartyOrder::Follow :
+                replay_tick_index == 15 ? og::sim::PartyOrder::Guard : og::sim::PartyOrder::ActAtWill;
+            EXPECT_EQ(expected, frame->input.players[0].party_order)
+                << "recorded input must retain the order";
+            EXPECT_EQ(expected, replay_world.party_orders.order)
+                << "playback server must apply the recorded order";
+        }
         ASSERT_FALSE(replay_world.game_ended)
             << "replay playback should not end the game early";
         ASSERT_EQ(frame->tick, replay_world.tick_count_);
@@ -509,15 +535,15 @@ TEST(Replay, phase11_roundtrip_matches_final_state_for_four_players)
     run_replay_roundtrip(4);
 }
 
-TEST(Replay, format_version_25_rejects_v24)
+TEST(Replay, format_version_26_rejects_v25)
 {
-    static_assert(og::sim::kReplayFormatVersion == 25);
+    static_assert(og::sim::kReplayFormatVersion == 26);
     std::array<std::uint8_t, og::sim::kReplayHeaderSize> old_header{};
     old_header[0] = static_cast<std::uint8_t>('O');
     old_header[1] = static_cast<std::uint8_t>('G');
     old_header[2] = static_cast<std::uint8_t>('R');
     old_header[3] = static_cast<std::uint8_t>('P');
-    old_header[4] = 24;
+    old_header[4] = 25;
 
     og::sim::ReplayIoError error = og::sim::ReplayIoError::None;
     EXPECT_FALSE(og::sim::deserialize_replay(old_header, &error).has_value());
