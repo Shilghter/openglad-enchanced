@@ -19,6 +19,10 @@ effects:
   weather: on
   shadows: on
   trails: on
+  # Scene lighting: off, dim, normal or bright ambient light, lifted by lava,
+  # torches, fire and spells. Bloom: glow on bright colourful pixels.
+  lighting: normal
+  bloom: on
 graphics:
   fullscreen: on
   width: 640
@@ -38,6 +42,10 @@ graphics:
   # Large canvases fall back to nearest when the bounded 2x scratch will not
   # fit, while preserving the selected smoothing preference.
   smoothing: off
+  # Pixel filter: sharp (every game pixel the same size on screen, only the
+  # seams softened, no shimmer while scrolling) or blocky (plain nearest
+  # stretch, pixels alternate between two widths at fractional scales).
+  pixel_filter: sharp
   target_fps: 72
 sound:
   sound: on

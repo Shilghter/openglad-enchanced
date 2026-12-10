@@ -92,7 +92,7 @@ void verify_frame_contracts()
     cfg.apply_setting("graphics", "zoom", "1.0");
     for (const char* effect : {"shadows", "reflections", "weather", "ripples",
                                "trails", "dust", "fire_glow", "screen_shake",
-                               "floor_glide"})
+                               "floor_glide", "lighting", "bloom"})
         cfg.apply_setting("effects", effect, "off");
 
     og::runtime::GameSession::Config options;

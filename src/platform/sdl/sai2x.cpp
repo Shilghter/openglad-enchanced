@@ -2423,6 +2423,28 @@ void Screen::clear(int x, int y, int w, int h)
 	SDL_FillSurfaceRect(render, &r, 0x000000);
 }
 
+// graphics/pixel_filter onto one nearest-sampled canvas texture. PIXELART
+// (SDL 3.4) keeps game pixels uniform and antialiases only their seams; a
+// renderer without it falls back to plain nearest.
+static void apply_pixel_filter(SDL_Texture* texture, og::PixelFilter filter)
+{
+	if (texture == nullptr)
+		return;
+	if (filter == og::PixelFilter::Sharp &&
+	    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART))
+		return;
+	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+}
+
+static bool render_with_pixel_filter(SDL_Renderer* renderer,
+                                     SDL_Texture* texture,
+                                     og::PixelFilter filter,
+                                     const SDL_FRect* dest)
+{
+	apply_pixel_filter(texture, filter);
+	return SDL_RenderTexture(renderer, texture, nullptr, dest);
+}
+
 void Screen::swap(int x, int y, int w, int h)
 {
 	// When suppress_present is set, rendering still goes to the surface
@@ -2551,6 +2573,11 @@ void Screen::swap(int x, int y, int w, int h)
 
 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 	SDL_RenderClear(renderer);
+	// The SAI/Eagle scratch keeps its own linear filter; every nearest canvas
+	// takes the graphics/pixel_filter choice (re-asserted per present: the
+	// textures are re-created on zoom, resize and device recreation).
+	if (dest_texture != render2_tex)
+		apply_pixel_filter(dest_texture, pixel_filter_);
 	SDL_RenderTexture(renderer, dest_texture, nullptr, &dest);
 
 	// §7.1 partitioned presentation: overlay each per-view slice — the view's
@@ -2608,8 +2635,8 @@ void Screen::swap(int x, int y, int w, int h)
 		{
 			LogError("Unable to upload gameplay UI overlay: {}\n", SDL_GetError());
 		}
-		else if (!SDL_RenderTexture(renderer, gameplay_ui_tex_, nullptr,
-		                            &gameplay_ui_dest))
+		else if (!render_with_pixel_filter(renderer, gameplay_ui_tex_,
+		                                   pixel_filter_, &gameplay_ui_dest))
 		{
 			LogError("Unable to composite gameplay UI overlay: {}\n", SDL_GetError());
 		}

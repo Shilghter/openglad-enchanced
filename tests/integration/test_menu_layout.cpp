@@ -3900,9 +3900,9 @@ TEST(MenuLayout, display_settings_index_contract_and_nav)
 {
     button* buttons = picker_display_settings_buttons();
     const int count = picker_display_settings_button_count();
-    ASSERT_EQ(9, count)
+    ASSERT_EQ(10, count)
         << "display settings is BACK + mode + resolution + overscan pair + "
-           "zoom + smoothing + brightness pair";
+           "zoom + smoothing + brightness pair + pixel filter";
 
     static const char* kExpectedIds[] = {
         "display_back",        // 0
@@ -3914,6 +3914,7 @@ TEST(MenuLayout, display_settings_index_contract_and_nav)
         "display_smoothing",   // 6: label synced from graphics/smoothing
         "brightness_minus",    // 7: cfg graphics/brightness, one gamma step
         "brightness_plus",     // 8
+        "display_pixels",      // 9: label synced from graphics/pixel_filter
     };
     for (int i = 0; i < count; ++i)
     {
@@ -4131,9 +4132,10 @@ TEST(MenuLayout, ui_fx_new_ability_select_face_follows_its_key)
         << "the face must not follow another row's key";
 }
 
-// GRAPHICS FX subscreen: unique BACK id + 14 effects/* visual toggles on the
-// three-column x=15/115/215 grid (4 full rows at 23px pitch from y=35, plus
-// floor glide and color cycling on a fifth row). Weather is the single display
+// GRAPHICS FX subscreen: unique BACK id + 16 effects/* visual rows on the
+// three-column x=15/115/215 grid (5 full rows at 23px pitch from y=35 — the
+// fifth is floor glide, color cycling and the scene-lighting cycler — plus
+// bloom alone on a sixth row). Weather is the single display
 // opt-out for the per-level sim weather (the old Clouds/Rain pair merged).
 TEST(MenuLayout, graphics_fx_options_grid_geometry_and_nav)
 {
@@ -4153,10 +4155,22 @@ TEST(MenuLayout, graphics_fx_options_grid_geometry_and_nav)
         {"toggle_screen_shake", "Screen shake", 215, 104},
         {"toggle_floor_glide", "Floor glide", 15, 127},
         {"toggle_color_cycling", "Color cycling", 115, 127},
+        {"lighting", "Light: Normal", 215, 127},
+        {"toggle_bloom", "Bloom", 15, 150},
     };
     button* buttons = picker_graphics_fx_options_buttons();
     const int count = picker_graphics_fx_options_button_count();
-    check_fx_options_screen(buttons, count, kExpected, 15, "graphics_fx_options");
+    check_fx_options_screen(buttons, count, kExpected, 17, "graphics_fx_options");
+
+    // Every face the lighting cycle can produce fits its 90px face.
+    std::string level = "off";
+    for (int step = 0; step < 4; ++step)
+    {
+        EXPECT_LE(static_cast<int>(og::ui::format_lighting_label(level).size()) * 6,
+                  buttons[15].sizex)
+            << og::ui::format_lighting_label(level);
+        level = og::ui::cycle_lighting(level);
+    }
 
     // The depth row is a five-way CYCLE (id "depth_fx"), addressed by index
     // from change_depth_fx(); pin the index contract and that every label
