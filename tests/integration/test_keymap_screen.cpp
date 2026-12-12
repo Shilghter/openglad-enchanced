@@ -677,18 +677,18 @@ TEST(KeymapScreen, player_one_order_cells_navigate_and_rebind)
     EXPECT_EQ(2, spec.rows[1].nav.right);
     EXPECT_EQ(3, spec.rows[2].nav.right);
     EXPECT_EQ(0, spec.rows[3].nav.down);
-    for (const int key : {SDLK_F13, SDLK_F14, SDLK_F15}) {
+    for (const SDL_Keycode key : {SDLK_F13, SDLK_F14, SDLK_F15}) {
         og::input_native::EventData event;
         event.type = og::input_native::EventType::KeyDown;
-        event.key_sym = key;
+        event.key_sym = static_cast<int>(key);
         og::input::testing_push_key_wait_event(event);
     }
     struct Flow { std::atomic<bool> finished{false}; } flow;
     trace_clear();
-    SDL_Thread* thread = SDL_CreateThread([](void* data) -> int {
-        auto& flow = *static_cast<Flow*>(data);
-        const auto leave = [&flow](int leg, const char* why) {
-            return escape_to_the_main_thread(flow.finished, leg, why, kKeymapDoor);
+    const auto inject_orders = [](void* data) -> int {
+        auto& injected = *static_cast<Flow*>(data);
+        const auto leave = [&injected](int leg, const char* why) {
+            return escape_to_the_main_thread(injected.finished, leg, why, kKeymapDoor);
         };
         const char* ids[] = {"keymap_guard_here", "keymap_act_at_will", "keymap_follow_me"};
         const char* traces[] = {"order rebound 0", "order rebound 1", "order rebound 2"};
@@ -698,7 +698,8 @@ TEST(KeymapScreen, player_one_order_cells_navigate_and_rebind)
                 return leave(i + 1, "order cell did not rebind");
         }
         return leave(0, "");
-    }, "keymap_orders", &flow);
+    };
+    SDL_Thread* thread = SDL_CreateThread(inject_orders, "keymap_orders", &flow);
     ASSERT_NE(nullptr, thread);
     og::ui::KeymapScreenHost host;
     host.seats = {{0, 1}};
