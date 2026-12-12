@@ -557,6 +557,14 @@ static const char* const controls_help_actions_abilities[] = {
 };
 
 static const char* const controls_help_tail[] = {
+	"SOLO CAMPAIGN PARTY ORDERS",
+	"========================",
+	"These keys apply to the solo campaign:",
+	"4-way: Z Guard, Shifter+Z Act at will,",
+	"  X Follow, Space Fire.",
+	"8-way: K Guard, L Act at will, J Follow.",
+	"Remap these on player 1's screen.",
+	"",
 	"SPECIAL COMBOS",
 	"========================",
 	"Shifter + Yell: Summon NPCs to",

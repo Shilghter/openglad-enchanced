@@ -8,6 +8,7 @@
 #include <openglad/gameplay/mode/mode_state.h>
 #include <openglad/gameplay/respawn/respawn_state.h>
 #include <openglad/gameplay/dirty_field_bits.h>
+#include <openglad/gameplay/party_orders.h>
 #include <openglad/gameplay/event.h>
 #include <openglad/gameplay/net_transport.h>
 #include <openglad/gameplay/statistics.h>
@@ -34,7 +35,7 @@ inline constexpr std::int32_t kNoGuyId = -1;
 inline constexpr std::uint8_t kNoPausePlayerIndex = 0xff;
 // Stays 18 at protocol v23: BeltChange is a new client -> server message and
 // changes no snapshot byte (see the v23 note in net_transport.h).
-inline constexpr std::uint8_t kSnapshotFormatVersion = 18;
+inline constexpr std::uint8_t kSnapshotFormatVersion = 19;
 inline constexpr std::uint8_t kSnapshotProtocolVersion = kNetworkProtocolVersion;
 inline constexpr std::uint8_t kDeltaPayloadUncompressedFlag = 0x01;
 inline constexpr std::size_t kDeltaPayloadHeaderSize = 1;
@@ -168,6 +169,8 @@ struct EntitySnapshot {
     // left and the 1-based rested slot (0 = none).
     std::int32_t special_rest_left = 0;
     std::int32_t special_rest_slot = 0;
+    std::uint8_t party_regrouping = 0;
+    std::uint8_t party_order_eligible = 0;
 };
 
 struct GuySnapshot {
@@ -219,6 +222,7 @@ struct SimEventBatch {
 using GameFlowEventBatch = SimEventBatch;
 
 struct WorldSnapshot {
+    PartyOrderState party_orders{};
     std::uint32_t tick_count = 0;
     std::uint32_t rng_state = 0;
     std::uint32_t level_tick_count = 0;
@@ -527,6 +531,10 @@ inline constexpr EntitySnapshotFieldDesc kEntitySnapshotFields[] = {
      static_cast<std::uint16_t>(offsetof(EntitySnapshot, special_rest_left))},
     {og::dirty::BIT_SPECIAL_REST_SLOT, sizeof(std::int32_t),
      static_cast<std::uint16_t>(offsetof(EntitySnapshot, special_rest_slot))},
+    {og::dirty::BIT_PARTY_REGROUPING, sizeof(std::uint8_t),
+     static_cast<std::uint16_t>(offsetof(EntitySnapshot, party_regrouping))},
+    {og::dirty::BIT_PARTY_ORDER_ELIGIBLE, sizeof(std::uint8_t),
+     static_cast<std::uint16_t>(offsetof(EntitySnapshot, party_order_eligible))},
 };
 
 inline constexpr std::size_t kEntitySnapshotTableFieldCount =

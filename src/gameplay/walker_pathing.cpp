@@ -47,6 +47,11 @@ void walker::find_path_to_foe()
 // The result lands in path_to_foe so follow_path_to_foe consumes it as-is.
 void walker::find_path_to_point(short x, short y)
 {
+    find_path_to_point(x, y, floor());
+}
+
+void walker::find_path_to_point(short x, short y, short target_floor)
+{
     // plumbing: No foe / no game / no pathfinding state: no path solved.
     if (current_game == nullptr)
         return;
@@ -58,7 +63,7 @@ void walker::find_path_to_point(short x, short y)
 
     float total_cost = 0.0f;
     const PathState start_state = MAKE_STATE(xpos(), ypos(), floor());
-    const PathState end_state = MAKE_STATE(x, y, floor());
+    const PathState end_state = MAKE_STATE(x, y, target_floor);
 
     pathing->solve_for_point(this, x, y, start_state, end_state, path_to_foe,
                              total_cost);

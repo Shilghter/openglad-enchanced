@@ -1502,3 +1502,239 @@ TEST(SimWorldHeadless, hostile_living_in_the_weapon_list_holds_the_level_open)
         << "a hostile living in the weapon list keeps the level unfinished";
     EXPECT_FALSE(w.game_ended);
 }
+
+TEST(SimWorldHeadless, party_orders_capture_guard_and_preserve_forced_reactions)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(hero, nullptr);
+    ASSERT_NE(ally, nullptr);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    hero->setxy(120, 144);
+    ally->set_action(ACTION_FOLLOW);
+    ally->set_leader(hero);
+    ally->stats()->force_command(COMMAND_FOLLOW, 100, 0, 0);
+    ally->stats()->force_command(COMMAND_WALK, 5, 1, 0);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    EXPECT_EQ(t.world().party_orders.order, og::sim::PartyOrder::Guard);
+    EXPECT_EQ(t.world().party_orders.x, 120);
+    EXPECT_EQ(t.world().party_orders.y, 144);
+    EXPECT_EQ(ally->action(), 0);
+    ASSERT_EQ(ally->stats()->commands.size(), 1u);
+    EXPECT_TRUE(ally->stats()->commands.front().forced);
+    EXPECT_EQ(COMMAND_WALK, ally->stats()->commands.front().commandtype);
+    EXPECT_EQ(nullptr, ally->leader());
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::ActAtWill, *hero);
+    EXPECT_EQ(t.world().party_orders.order, og::sim::PartyOrder::ActAtWill);
+    EXPECT_FALSE(ally->party_regrouping());
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    ally->stats()->force_command(COMMAND_FOLLOW, 100, 0, 0);
+    ally->set_leader(hero);
+    EXPECT_FALSE(og::sim::party_order_tick(t.world(), *ally));
+    EXPECT_EQ(COMMAND_FOLLOW, ally->stats()->commands.front().commandtype);
+    EXPECT_EQ(hero, ally->leader());
+}
+
+TEST(SimWorldHeadless, party_guard_leash_latches_on_crossing_and_releases_at_four_tiles)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(hero, nullptr);
+    ASSERT_NE(ally, nullptr);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    hero->setxy(160, 160);
+    ally->setxy(160 + 8 * GRID_SIZE, 160);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    ally->set_party_regrouping(false); // exercising pursuit reaching the edge
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 1, 0));
+    EXPECT_TRUE(ally->party_regrouping());
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 1, 0));
+    ally->setxy(160 + 4 * GRID_SIZE, 160);
+    EXPECT_FALSE(og::sim::party_order_tick(t.world(), *ally));
+    EXPECT_FALSE(ally->party_regrouping());
+    hero->set_user(-1);
+    ally->setxy(160 + 8 * GRID_SIZE, 160);
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 1, 0));
+}
+
+TEST(SimWorldHeadless, party_order_rejoins_a_returned_ally_with_an_existing_foe)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* foe = t.world().add_ob(Order::Living, FAMILY_ORC);
+    ASSERT_NE(hero, nullptr);
+    ASSERT_NE(ally, nullptr);
+    ASSERT_NE(foe, nullptr);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    hero->setxy(160, 160);
+    ally->setxy(160 + 6 * GRID_SIZE, 160);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Follow, *hero);
+    og::sim::update_party_order_members(t.world());
+    EXPECT_TRUE(ally->party_order_eligible());
+    EXPECT_TRUE(ally->party_regrouping());
+    ally->set_team_num(1);
+    og::sim::update_party_order_members(t.world());
+    EXPECT_FALSE(ally->party_order_eligible());
+    EXPECT_FALSE(ally->party_regrouping());
+    ally->set_team_num(0);
+    ally->set_foe(foe);
+    og::sim::update_party_order_members(t.world());
+    EXPECT_TRUE(ally->party_order_eligible());
+    EXPECT_TRUE(ally->party_regrouping());
+    EXPECT_EQ(ally->foe(), nullptr);
+}
+
+TEST(SimWorldHeadless, party_follow_returns_through_a_one_tile_doorway)
+{
+    TestGameWorld t;
+    GameWorld& w = t.world();
+    for (int i = 0; i < w.grid.w * w.grid.h; ++i)
+        w.grid.data[static_cast<std::size_t>(i)] = PIX_GRASS1;
+    for (int y = 0; y < w.grid.h; ++y)
+        if (y != 10)
+            w.grid.data[static_cast<std::size_t>(12 + y * w.grid.w)] = PIX_TREE_M1;
+
+    walker* hero = freeze_census::player_hero(t, 5 * GRID_SIZE, 10 * GRID_SIZE);
+    walker* ally = w.add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* foe = freeze_census::hostile_living(t, 30 * GRID_SIZE, 30 * GRID_SIZE);
+    ASSERT_NE(nullptr, hero);
+    ASSERT_NE(nullptr, ally);
+    ASSERT_NE(nullptr, foe);
+    hero->set_user(0);
+    ally->setxy(19 * GRID_SIZE, 10 * GRID_SIZE);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_act_type(ACT_RANDOM);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    const std::uint32_t ally_id = ally->entity_id();
+    foe->set_spawn_delay(60000);
+    foe->set_dormant(true);
+    og::sim::set_party_orders_enabled(w, true);
+    og::sim::apply_party_order(w, og::sim::PartyOrder::Follow, *hero);
+    ASSERT_TRUE(ally->party_regrouping());
+
+    for (int tick = 0; tick < 1000; ++tick)
+        w.tick();
+    ally = w.find_by_id(ally_id);
+    ASSERT_NE(nullptr, ally);
+    EXPECT_LE(ally->xpos(), 9 * GRID_SIZE)
+        << "the follower must cross the one-tile doorway and return to the hero";
+    EXPECT_FALSE(ally->party_regrouping());
+}
+
+TEST(SimWorldHeadless, party_guard_without_active_hero_uses_the_player_team)
+{
+    TestGameWorld t;
+    GameWorld& w = t.world();
+    w.my_team = 2;
+    walker* hero = w.add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = w.add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* other = w.add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(nullptr, hero);
+    ASSERT_NE(nullptr, ally);
+    ASSERT_NE(nullptr, other);
+    hero->set_user(0);
+    hero->set_team_num(2);
+    hero->setxy(160, 160);
+    ally->set_team_num(2);
+    ally->set_user(-1);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    other->set_team_num(0);
+    other->set_user(-1);
+    other->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    og::sim::set_party_orders_enabled(w, true);
+    og::sim::apply_party_order(w, og::sim::PartyOrder::Guard, *hero);
+    hero->set_hidden(true);
+    og::sim::update_party_order_members(w);
+    EXPECT_TRUE(ally->party_order_eligible());
+    EXPECT_FALSE(other->party_order_eligible());
+}
+
+TEST(SimWorldHeadless, party_regroup_blocks_voluntary_steps_but_allows_forced_steps)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* ally = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(nullptr, hero);
+    ASSERT_NE(nullptr, ally);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    hero->setxy(160, 160);
+    ally->set_team_num(0);
+    ally->set_user(-1);
+    ally->set_act_type(ACT_RANDOM);
+    ally->setxy(320, 160);
+    ally->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Follow, *hero);
+    ASSERT_TRUE(ally->party_regrouping());
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, -1, 0));
+    EXPECT_FALSE(og::sim::party_order_allows_step(t.world(), *ally, 0, 1));
+    ally->set_curdir(static_cast<signed char>(FACE_LEFT));
+    ally->set_enddir(static_cast<char>(FACE_LEFT));
+    const auto blocked_x = ally->xpos();
+    EXPECT_FALSE(ally->walk(-1, 0));
+    EXPECT_EQ(blocked_x, ally->xpos());
+    ally->stats()->force_command(COMMAND_WALK, 5, -1, 0);
+    EXPECT_TRUE(og::sim::party_order_allows_step(t.world(), *ally, -1, 0));
+    EXPECT_FALSE(og::sim::party_order_tick(t.world(), *ally));
+    ally->set_curdir(static_cast<signed char>(FACE_LEFT));
+    ally->set_enddir(static_cast<char>(FACE_LEFT));
+    const auto old_x = ally->xpos();
+    EXPECT_EQ(1, ally->stats()->do_command());
+    EXPECT_LT(ally->xpos(), old_x);
+}
+TEST(SimWorldHeadless, party_orders_allow_ranged_specials_and_refuse_mobile_ones)
+{
+    TestGameWorld t;
+    walker* hero = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* soldier = t.world().add_ob(Order::Living, FAMILY_SOLDIER);
+    walker* archer = t.world().add_ob(Order::Living, FAMILY_ARCHER);
+    walker* mage = t.world().add_ob(Order::Living, FAMILY_MAGE);
+    ASSERT_NE(nullptr, hero);
+    ASSERT_NE(nullptr, soldier);
+    ASSERT_NE(nullptr, archer);
+    ASSERT_NE(nullptr, mage);
+    hero->set_user(0);
+    hero->set_team_num(0);
+    soldier->set_team_num(0);
+    soldier->set_user(-1);
+    soldier->set_owned_myguy(std::make_unique<guy>(FAMILY_SOLDIER));
+    archer->set_team_num(0);
+    archer->set_user(-1);
+    archer->set_owned_myguy(std::make_unique<guy>(FAMILY_ARCHER));
+    mage->set_team_num(0);
+    mage->set_user(-1);
+    mage->set_owned_myguy(std::make_unique<guy>(FAMILY_MAGE));
+    mage->set_current_special(1);
+    soldier->set_current_special(1);
+    archer->set_current_special(1);
+    og::sim::set_party_orders_enabled(t.world(), true);
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::Guard, *hero);
+    EXPECT_TRUE(og::sim::party_order_allows_special(t.world(), *soldier));
+    EXPECT_FALSE(og::sim::party_order_allows_special(t.world(), *mage));
+    EXPECT_TRUE(og::sim::party_order_allows_special(t.world(), *archer));
+    soldier->set_current_special(2);
+    EXPECT_TRUE(og::sim::party_order_allows_special(t.world(), *soldier));
+    og::sim::apply_party_order(t.world(), og::sim::PartyOrder::ActAtWill, *hero);
+    soldier->set_current_special(1);
+    EXPECT_TRUE(og::sim::party_order_allows_special(t.world(), *soldier));
+}

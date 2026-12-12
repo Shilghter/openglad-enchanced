@@ -2504,6 +2504,21 @@ static std::string get_key_display_name_short(int keycode)
     return sname;
 }
 
+std::string solo_order_key_display_name(int order_index)
+{
+    const int binding = effective_solo_order_binding(get_player_control_mode(0), order_index);
+    if (binding == KEYCODE_UNKNOWN)
+        return "--";
+    return (binding < 0 ? "Sh+" : "") +
+        get_key_display_name_short(binding < 0 ? -binding : binding);
+}
+
+std::string solo_fire_key_display_name()
+{
+    const int key = effective_solo_fire_binding();
+    return key == KEYCODE_UNKNOWN ? "--" : get_key_display_name_short(key);
+}
+
 std::string player_control_key_display_name(int player_index, int key_enum)
 {
     if (player_index < 0 || player_index >= 4 ||
@@ -2620,12 +2635,13 @@ std::vector<std::string> build_player_control_summary_lines(int player_index, bo
         return out;
     };
 
+    std::vector<std::string> lines;
     if (og::input::ability_select_on())
     {
         // New Ability Select: one key per ability, so the actions take two
         // groups: FIRE and the SPEC keys, then YELL, SWITCH, SHIFTER and
         // LOOK UP.
-        return wrap_summary_groups({
+        lines = wrap_summary_groups({
             direction_items,
             items({{"F", KEY_FIRE}, {"S1", KEY_SPECIAL}, {"S2", KEY_SPEC2},
                    {"S3", KEY_SPEC3}}),
@@ -2633,14 +2649,16 @@ std::vector<std::string> build_player_control_summary_lines(int player_index, bo
                    {"L", KEY_LOOKUP}}),
         });
     }
-    // The setting off: the classic group. SS (change special) is the SPEC 2
-    // key, which cycles with the setting off; slot 11 stays unbound.
-    return wrap_summary_groups({
-        direction_items,
-        items({{"Y", KEY_YELL}, {"F", KEY_FIRE}, {"S", KEY_SPECIAL},
-               {"SS", KEY_SPEC2}, {"SW", KEY_SWITCH}, {"Sh", KEY_SHIFTER},
-               {"L", KEY_LOOKUP}}),
-    });
+    else
+    {
+        lines = wrap_summary_groups({
+            direction_items,
+            items({{"Y", KEY_YELL}, {"F", KEY_FIRE}, {"S", KEY_SPECIAL},
+                   {"SS", KEY_SPEC2}, {"SW", KEY_SWITCH}, {"Sh", KEY_SHIFTER},
+                   {"L", KEY_LOOKUP}}),
+        });
+    }
+    return lines;
 }
 
 
@@ -2784,7 +2802,8 @@ std::span<const RemapPrompt> remap_prompts(bool eight_dir, bool ability_select)
 } // namespace
 
 static void remap_player_keys(int player_index,
-                              KeyWaitPollCallback poll_callback)
+                              KeyWaitPollCallback poll_callback,
+                              bool solo_orders)
 {
     if (player_index < 0 || player_index >= 4)
         return;
@@ -2803,10 +2822,32 @@ static void remap_player_keys(int player_index,
         draw_remap_prompt(std::format("P{} {}", player_index + 1, prompt.label), player_index);
         if (!assignKeyFromWaitEventPolling(
                 player_index, prompt.key, poll_callback))
+            return;
+    }
+    if (solo_orders && player_index == 0)
+    {
+        constexpr const char* labels[] = {"GUARD", "ACT AT WILL", "FOLLOW"};
+        for (int order = 0; order < 3; ++order)
         {
-            break;
+            draw_remap_prompt(std::format("P1 SOLO {}", labels[order]), 0);
+            if (!assignSoloOrderFromWaitEventPolling(order, poll_callback))
+                return;
         }
     }
+}
+
+bool rebind_solo_order_with_poll(int order_index, KeyWaitPollCallback poll_callback)
+{
+    constexpr const char* labels[] = {"GUARD", "ACT AT WILL", "FOLLOW"};
+    if (order_index < 0 || order_index >= 3)
+        return false;
+    draw_remap_prompt(std::format("P1 SOLO {}", labels[order_index]), 0);
+    return assignSoloOrderFromWaitEventPolling(order_index, poll_callback);
+}
+
+bool rebind_solo_order(int order_index)
+{
+    return rebind_solo_order_with_poll(order_index, &picker_lobby_poll_keep_waiting);
 }
 
 // #358: one key from the binding panel. The prompt's label comes from the
@@ -2877,8 +2918,13 @@ Sint32 toggle_player_control_mode(Sint32 arg)
 
 Sint32 edit_player_keymap(Sint32 arg)
 {
+    return edit_player_keymap(arg, false);
+}
+
+Sint32 edit_player_keymap(Sint32 arg, bool solo_orders)
+{
     remap_player_keys(static_cast<int>(arg),
-                      &picker_lobby_poll_keep_waiting);
+                      &picker_lobby_poll_keep_waiting, solo_orders);
     return MENU_REDRAW;
 }
 
@@ -2887,9 +2933,10 @@ Sint32 edit_player_keymap(Sint32 arg)
 // instead of the picker lobby, and cancels the prompt sequence by returning
 // false when the session dies underneath the menu.
 Sint32 edit_player_keymap_with_poll(Sint32 arg,
-                                    KeyWaitPollCallback poll_callback)
+                                    KeyWaitPollCallback poll_callback,
+                                    bool solo_orders)
 {
-    remap_player_keys(static_cast<int>(arg), poll_callback);
+    remap_player_keys(static_cast<int>(arg), poll_callback, solo_orders);
     return MENU_REDRAW;
 }
 

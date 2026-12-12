@@ -666,7 +666,6 @@ SimInputResult sim_process_player_input(
     // tests: ViewInputPaths.view_input_special_switch_cycles_the_current_special
     if (!pi.was_pressed(InputAction::SwitchSpecial))
         debounce.changedspec = 0;
-
     // rule: Switch Special advances once per press (debounced until released).
     // tests: SimInputHandler.sim_input_switch_special_wraps_and_debounces
     // tests: ViewInputPaths.view_input_special_switch_cycles_the_current_special
@@ -675,7 +674,6 @@ SimInputResult sim_process_player_input(
         debounce.changedspec = 1;
         sim_advance_current_special(level, *control);
     }
-
     // --- yo_delay tick ---
     // Make sure we haven't yelled recently (this is here because it is
     // guaranteed to run exactly once each frame)
@@ -684,7 +682,12 @@ SimInputResult sim_process_player_input(
     // tests: SimInputHandler.sim_input_yell_sets_follow_and_notification
     if (control->yo_delay() > 0)
         control->set_yo_delay(control->yo_delay() - 1);
-
+    // rule: An enabled party applies valid player orders to its controlled hero.
+    // tests: GameLoop.solo_party_orders_cross_local_transport_to_display
+    if (level.party_orders.enabled && control != nullptr &&
+        pi.party_order >= og::sim::PartyOrder::Follow &&
+        pi.party_order <= og::sim::PartyOrder::ActAtWill)
+        og::sim::apply_party_order(level, pi.party_order, *control);
     // --- Yell for help ---
     // rule: Yell (Yo!) recruits every unseated teammate of order Living that has no leader: it
     //   follows the hero (leader set, foe dropped, a forced 100-step follow); the filter has NO
@@ -733,7 +736,6 @@ SimInputResult sim_process_player_input(
         og::sim::emit_notification(sim_events, "Yo!", 0,
                                    static_cast<std::int32_t>(player_num));
     }
-
     // --- Shift+Yell: summon/release ---
     // rule: Shift+Yell toggles Summon Defense: on, every same-team friendly object (no order
     //   filter, the hero itself included) follows the hero (leader set, foe dropped, ACTION_FOLLOW)
@@ -744,7 +746,10 @@ SimInputResult sim_process_player_input(
     // tests: ViewInputPaths.view_input_yell_and_shift_yell_team_actions
     // tests: SimInputHandler.shift_yell_still_summons_on_a_belt_tick
     // tests: SemSimInput.summon_defense_sets_the_leader_and_drops_the_foe_classic_including_the_hero
-    if (pi.is_held(InputAction::Shift) && pi.was_pressed(InputAction::Yell)
+    if ((!level.party_orders.enabled ||
+         (level.party_orders.order != og::sim::PartyOrder::Follow &&
+          level.party_orders.order != og::sim::PartyOrder::Guard)) &&
+        pi.is_held(InputAction::Shift) && pi.was_pressed(InputAction::Yell)
         && !pi.is_held(InputAction::Cheat))
     {
         // rule: Shift+Yell toggles Summon Defense.
@@ -810,7 +815,6 @@ SimInputResult sim_process_player_input(
                 break;
         }
     }
-
     // --- Ensure correct user assignment ---
     // rule: A seat never drives a hero another seat (or the AI) holds: input past this point is
     //   dropped.
@@ -821,13 +825,11 @@ SimInputResult sim_process_player_input(
         result.new_control = control;
         return result;
     }
-
     // rule: A seated hero mid-animation advances its animation from the input tick as well as its
     //   act (the classic double-speed player animation).
     // tests: SemSimInput.a_seated_hero_mid_attack_animates_in_the_input_tick
     if (control->ani_type() != ANI_WALK)
         control->animate();
-
     // if we changed control characters
     // rule: A seat that changed body this tick clears the new body's commands, except a leading
     //   forced fright and charm.
@@ -836,7 +838,6 @@ SimInputResult sim_process_player_input(
     // tests: SemSimInput.a_seat_that_keeps_its_body_keeps_its_queued_commands
     if (control != oldcontrol)
         control->stats()->clear_command_for_control_switch(); // forced fright + charm survive (runaway-specials §4)
-
     // rule: A frozen seated hero ignores every key; pressing Special or Fire says 'FROZEN!'; each
     //   input tick thaws it by one and the 1 -> 0 thaw writes the freeze-immunity window.
     // tests: SimInputUnit.sim_input_specials_disabled_and_frozen_cues
@@ -871,7 +872,6 @@ SimInputResult sim_process_player_input(
         result.new_control = control;
         return result;
     }
-
     // --- Movement and actions ---
     // Make sure we're not performing some queued action ..
     // rule: While a hero carries out a queued action (a shove, a fright, a special's command) the

@@ -722,7 +722,7 @@ TEST(WorldSnapshot, entity_snapshot_layout_matches_dirty_field_table)
 {
     static_assert(std::is_standard_layout_v<og::sim::EntitySnapshot>);
     static_assert(std::is_trivially_copyable_v<og::sim::EntitySnapshot>);
-    EXPECT_EQ(96u, og::sim::kEntitySnapshotTableFieldCount);
+    EXPECT_EQ(98u, og::sim::kEntitySnapshotTableFieldCount);
     EXPECT_EQ(2u, og::sim::kEntitySnapshotManualFieldCount);
     EXPECT_EQ(og::dirty::FIELD_COUNT, og::sim::kEntitySnapshotTrackedFieldCount);
 
@@ -2019,6 +2019,41 @@ TEST(WorldSnapshot, serialize_snapshot_roundtrip_preserves_keyframe_and_compress
 // Snapshot v13's camera-view slot rides the keyframe and the delta the same
 // way a beacon does: the mode block replicates wholesale, so a declaration set
 // on the authority reaches a mirror through either path.
+TEST(WorldSnapshot, party_orders_and_regrouping_survive_keyframe_and_delta)
+{
+    og::sim::WorldSnapshot initial;
+    initial.party_orders = {true, og::sim::PartyOrder::Guard, 123, -45, 2};
+    og::sim::EntitySnapshot entity;
+    entity.entity_id = 17;
+    entity.party_regrouping = 1;
+    entity.party_order_eligible = 1;
+    initial.oblist.push_back(entity);
+    auto baseline = og::sim::deserialize_snapshot(og::sim::serialize_snapshot(initial));
+    EXPECT_EQ(initial.party_orders, baseline.party_orders);
+    ASSERT_EQ(1u, baseline.oblist.size());
+    EXPECT_EQ(1u, baseline.oblist[0].party_regrouping);
+    EXPECT_EQ(1u, baseline.oblist[0].party_order_eligible);
+    og::sim::WorldSnapshot delta;
+    delta.party_orders = {true, og::sim::PartyOrder::Follow, 7, 8, 0};
+    entity.party_regrouping = 0;
+    entity.party_order_eligible = 0;
+    entity.dirty_mask[0] = 1ULL << og::dirty::BIT_ENTITY_ID;
+    entity.dirty_mask[1] = (1ULL << (og::dirty::BIT_PARTY_REGROUPING - 64)) |
+                           (1ULL << (og::dirty::BIT_PARTY_ORDER_ELIGIBLE - 64));
+    delta.oblist.push_back(entity);
+    og::sim::apply_delta(baseline, og::sim::deserialize_delta(og::sim::serialize_delta(delta)));
+    EXPECT_EQ(delta.party_orders, baseline.party_orders);
+    ASSERT_EQ(1u, baseline.oblist.size());
+    EXPECT_EQ(0u, baseline.oblist[0].party_regrouping);
+    EXPECT_EQ(0u, baseline.oblist[0].party_order_eligible);
+    auto changed = baseline;
+    changed.party_orders.x++;
+    EXPECT_NE(og::sim::compute_snapshot_hash(baseline), og::sim::compute_snapshot_hash(changed));
+    auto difference = og::sim::find_first_snapshot_difference(0, baseline, changed);
+    ASSERT_TRUE(difference.has_value());
+    EXPECT_EQ("party_orders.x", difference->field);
+}
+
 TEST(WorldSnapshot, camera_view_slot_survives_keyframe_and_delta_merge)
 {
     og::sim::WorldSnapshot keyframe;
@@ -2652,19 +2687,12 @@ TEST(WorldSnapshot, deserialize_snapshot_and_delta_reject_oversized_payloads_and
     std::vector<std::uint8_t> raw_payload =
         decode_delta_payload_for_test(delta_bytes);
 
-    // Offset of grid.full_grid_size in a default delta payload: format byte +
-    // 539 bytes of world state (72 pre-block scalars, the v11 respawn block
-    // at its empty size 9, the fixed 409-byte mode block — v13 appended the
-    // one 5-byte camera-view slot — the 26 match-knob bytes, and the trailing
-    // respawn_mode/generator_rate/control_policy/player_machine/new_specials/
-    // gameplay_fixes 23; v15 appended new_specials, v17 gameplay_fixes) + 4
-    // grid bytes. Not to be confused with the world-state size itself
-    // (kSerializedWorldStateBytes in test_world_snapshot_coverage.cpp, 539
-    // since v17), from which this is derived: 1 + 539 + 4.
-    constexpr std::size_t kEntityCountOffset = 544;
+    // Format byte + 547 world bytes (including eight v19 party-order
+    // bytes) + four grid bytes gives the full-grid-size field.
+    constexpr std::size_t kEntityCountOffset = 552;
     ASSERT_GE(raw_payload.size(), kEntityCountOffset + sizeof(std::uint32_t));
-    ASSERT_EQ(1u, raw_payload[kEntityCountOffset - 5])
-        << "the world state ends with gameplay_fixes, four grid bytes before";
+    ASSERT_EQ(1u, raw_payload[kEntityCountOffset - 13])
+        << "gameplay_fixes precedes the eight party-order bytes and four grid bytes";
     raw_payload[kEntityCountOffset + 0] = 0xffu;
     raw_payload[kEntityCountOffset + 1] = 0xffu;
     raw_payload[kEntityCountOffset + 2] = 0xffu;

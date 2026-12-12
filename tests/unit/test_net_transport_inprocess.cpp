@@ -549,6 +549,26 @@ TEST(NetTransportInProcess, collect_initial_setup_guys_carries_the_belt)
     EXPECT_TRUE(found);
 }
 
+TEST(NetTransportInProcess, party_order_requires_a_local_single_seat)
+{
+    og::sim::test::NetworkTestFixture fixture({.player_count = 1, .level_id = 1});
+    fixture.load_level();
+    ASSERT_NE(nullptr, fixture.server_control(0));
+    EXPECT_FALSE(fixture.server_world().party_orders.enabled);
+    fixture.initial_sync();
+    InputState input{};
+    input.players[0].party_order = og::sim::PartyOrder::Guard;
+    fixture.step_tick(input);
+    EXPECT_EQ(og::sim::PartyOrder::None, fixture.server_world().party_orders.order);
+    // Even an erroneously enabled authority cannot accept a remote command.
+    og::sim::set_party_orders_enabled(fixture.server_world(), true);
+    fixture.step_tick(input);
+    EXPECT_EQ(og::sim::PartyOrder::None, fixture.server_world().party_orders.order);
+    fixture.server().mark_peer_local(fixture.client_transport(0).local_peer_id());
+    fixture.step_tick(input);
+    EXPECT_EQ(og::sim::PartyOrder::Guard, fixture.server_world().party_orders.order);
+}
+
 TEST(NetTransportInProcess,
      game_server_applies_set_palette_event_to_authoritative_state)
 {

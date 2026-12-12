@@ -241,7 +241,7 @@ bool player_input_has_activity(const PlayerInput& input)
             return true;
     }
     // New Ability Select: a belt entry is activity too.
-    return input.belt_cast != 0;
+    return input.belt_cast != 0 || input.party_order != og::sim::PartyOrder::None;
 }
 
 const PlayerInput& select_player_input(const InputState& input,
@@ -490,6 +490,7 @@ std::string player_name_from_control(const walker* control,
 // entry each tick, exactly as a held classic Special repeats.
 void clear_pressed(PlayerInput& input)
 {
+    input.party_order = og::sim::PartyOrder::None;
     for (bool& pressed : input.pressed)
         pressed = false;
 }
@@ -1591,6 +1592,7 @@ PlayerInput GameServer::select_effective_input(BoundPlayer& seat,
     // New Ability Select: the entry of a late Special press (a tap released
     // between two server ticks keeps its entry beside its OR'd press bit).
     std::uint8_t late_belt_cast = 0;
+    PartyOrder late_party_order = PartyOrder::None;
     bool has_exact_input = false;
 
     for (const std::uint32_t tick : pending_ticks)
@@ -1611,6 +1613,8 @@ PlayerInput GameServer::select_effective_input(BoundPlayer& seat,
         {
             for (int key = 0; key < NUM_INPUT_KEYS; ++key)
                 late_pressed[static_cast<std::size_t>(key)] = late_pressed[static_cast<std::size_t>(key)] || received.pressed[key];
+            if (received.party_order != PartyOrder::None)
+                late_party_order = received.party_order;
             if (received.belt_cast != 0 &&
                 received.was_pressed(InputAction::Special))
                 late_belt_cast = received.belt_cast;
@@ -1633,6 +1637,8 @@ PlayerInput GameServer::select_effective_input(BoundPlayer& seat,
     if (effective.belt_cast == 0)
         effective.belt_cast = late_belt_cast;
 
+    if (effective.party_order == PartyOrder::None)
+        effective.party_order = late_party_order;
     return effective;
 }
 
@@ -2481,12 +2487,15 @@ bool GameServer::apply_polled_inputs(std::uint32_t expected_tick)
     // never deterministic; multi-seat peers make imposing one cheap and
     // worthwhile now).
     std::vector<BoundPlayer*> ordered_seats;
+    bool sole_seat_is_local = false;
     ordered_seats.reserve(clients_.size());
     for (auto& [peer_id, client] : clients_)
     {
-        (void)peer_id;
         for (BoundPlayer& seat : client.bound_players)
+        {
             ordered_seats.push_back(&seat);
+            sole_seat_is_local = is_local_peer(peer_id);
+        }
     }
     std::sort(ordered_seats.begin(), ordered_seats.end(),
               [](const BoundPlayer* lhs, const BoundPlayer* rhs) {
@@ -2518,7 +2527,9 @@ bool GameServer::apply_polled_inputs(std::uint32_t expected_tick)
                     world_.control_hp = reclaimed->stats()->hitpoints();
             }
         }
-        const PlayerInput input = select_effective_input(seat, expected_tick);
+        PlayerInput input = select_effective_input(seat, expected_tick);
+        if (ordered_seats.size() != 1 || !sole_seat_is_local)
+            input.party_order = PartyOrder::None;
         const SimInputResult result = sim_process_player_input(
             input,
             seat.control,

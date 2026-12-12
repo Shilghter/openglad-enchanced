@@ -1008,6 +1008,11 @@ void serialize_world_state(std::vector<std::uint8_t>& buffer,
     append_u8(buffer, snapshot.new_specials);
     // Snapshot v17: the Gameplay Fixes setting.
     append_u8(buffer, snapshot.gameplay_fixes);
+    append_bool(buffer, snapshot.party_orders.enabled);
+    append_u8(buffer, static_cast<std::uint8_t>(snapshot.party_orders.order));
+    append_i16(buffer, snapshot.party_orders.x);
+    append_i16(buffer, snapshot.party_orders.y);
+    append_i16(buffer, snapshot.party_orders.floor);
 }
 
 void deserialize_world_state(ByteReader& reader, og::sim::WorldSnapshot& snapshot)
@@ -1049,6 +1054,14 @@ void deserialize_world_state(ByteReader& reader, og::sim::WorldSnapshot& snapsho
         machine = reader.read_u8("world.player_machine");
     snapshot.new_specials = reader.read_u8("world.new_specials");
     snapshot.gameplay_fixes = reader.read_u8("world.gameplay_fixes");
+    snapshot.party_orders.enabled = reader.read_bool("world.party_orders.enabled");
+    const auto order = reader.read_u8("world.party_orders.order");
+    if (order > static_cast<std::uint8_t>(og::sim::PartyOrder::ActAtWill))
+        throw std::runtime_error("invalid party order");
+    snapshot.party_orders.order = static_cast<og::sim::PartyOrder>(order);
+    snapshot.party_orders.x = reader.read_i16("world.party_orders.x");
+    snapshot.party_orders.y = reader.read_i16("world.party_orders.y");
+    snapshot.party_orders.floor = reader.read_i16("world.party_orders.floor");
 }
 
 void serialize_grid_state(std::vector<std::uint8_t>& buffer,
@@ -1097,7 +1110,6 @@ void serialize_grid_state(std::vector<std::uint8_t>& buffer,
     }
     append_u32(buffer, static_cast<std::uint32_t>(snapshot.full_grid_data.size()));
     append_bytes(buffer, snapshot.full_grid_data.data(), snapshot.full_grid_data.size());
-
     if (snapshot.grid_dirty_tiles.size() > std::numeric_limits<std::uint32_t>::max())
     {
         throw std::runtime_error("snapshot serialization: grid dirty tile count exceeds 32-bit length");
@@ -1190,7 +1202,6 @@ void serialize_guy_snapshots(std::vector<std::uint8_t>& buffer,
     {
         throw std::runtime_error("snapshot serialization: too many guy snapshots");
     }
-
     append_u32(buffer, static_cast<std::uint32_t>(snapshots.size()));
     for (const auto& snapshot : snapshots)
         serialize_guy_snapshot(buffer, snapshot);
@@ -1279,7 +1290,6 @@ og::sim::EntitySnapshot deserialize_delta_entity(ByteReader& reader)
     {
         throw std::runtime_error("delta payload: unknown entity flags");
     }
-
     snapshot.dirty_mask[0] = reader.read_u64("entity.dirty_mask0");
     snapshot.dirty_mask[1] =
         ((flags & kDeltaEntityHasDirtyWord1Flag) != 0)
@@ -1359,7 +1369,6 @@ std::vector<std::uint8_t> compress_zlib_payload(const std::vector<std::uint8_t>&
     {
         throw std::runtime_error("snapshot compression: payload exceeds zlib input size");
     }
-
     std::vector<std::uint8_t> compressed(compressBound(static_cast<uLong>(payload.size())));
     uLongf compressed_size = static_cast<uLongf>(compressed.size());
     const int rc = compress2(compressed.data(),
@@ -1439,7 +1448,6 @@ std::size_t snapshot_payload_reserve_hint(const og::sim::WorldSnapshot& snapshot
                kKeyframeEntityRecordBytes +
            snapshot.removed_entity_ids.size() * sizeof(std::uint32_t);
 }
-
 std::vector<std::uint8_t> serialize_snapshot_payload(const og::sim::WorldSnapshot& snapshot)
 {
     std::vector<std::uint8_t> payload;
@@ -1529,7 +1537,6 @@ std::uint32_t compute_snapshot_hash_impl(const og::sim::WorldSnapshot& snapshot,
     {
         throw std::runtime_error("snapshot hash payload exceeds zlib input size");
     }
-
     return static_cast<std::uint32_t>(
         crc32(0UL,
               reinterpret_cast<const Bytef*>(payload.data()),
@@ -1610,7 +1617,6 @@ og::sim::WorldSnapshot deserialize_delta_payload(const std::vector<std::uint8_t>
     reader.finish("delta payload");
     return delta;
 }
-
 bool erase_entity_snapshot(std::vector<og::sim::EntitySnapshot>& entities,
                            std::uint32_t entity_id,
                            og::sim::EntitySnapshot* extracted = nullptr)
@@ -1699,7 +1705,6 @@ void reorder_entity_snapshots(
 {
     if (entities.size() <= 1)
         return;
-
     std::vector<og::sim::EntitySnapshot> reordered;
     reordered.reserve(entities.size());
 
@@ -1771,7 +1776,6 @@ og::sim::GuySnapshot capture_guy_snapshot(const guy& source)
     snapshot.belt = source.belt;
     return snapshot;
 }
-
 void apply_guy_snapshot(guy& target, const og::sim::GuySnapshot& snapshot)
 {
     target.id = snapshot.guy_id;
@@ -1867,7 +1871,6 @@ void apply_entity_snapshot_fields(GameWorld& world,
 {
     if (world.myobmap != nullptr)
         world.myobmap->remove(&entity);
-
     if (reconfigure)
     {
         if (world.entity_configurator != nullptr)
@@ -1911,7 +1914,6 @@ void apply_entity_snapshot_fields(GameWorld& world,
     // Entity ids are monotonic (game_world.cpp), so a re-used id cannot
     // inherit a stale list, and the render prunes dead owners
     // (walker_draw.cpp DamageNumberRenderContext::prune_dead_owners).
-
     // Every wire byte is a family: the field is one unsigned byte (0..255), the
     // registries' capacity is NUM_FAMILY_SLOTS == 256 and loader_slot()
     // addresses all of it, so no byte needs a clamp (the static_assert below is
@@ -1959,6 +1961,8 @@ void apply_entity_snapshot_fields(GameWorld& world,
     entity.set_possess_ticks(snapshot.possess_ticks);
     entity.set_special_rest_left(snapshot.special_rest_left);
     entity.set_special_rest_slot(snapshot.special_rest_slot);
+    entity.set_party_regrouping(snapshot.party_regrouping != 0);
+    entity.set_party_order_eligible(snapshot.party_order_eligible != 0);
     const bool snapshot_hidden = (snapshot.kit_state & KIT_HIDDEN) != 0;
     if (snapshot_hidden != entity.hidden())
         entity.set_hidden(snapshot_hidden);
@@ -2028,7 +2032,6 @@ void apply_entity_snapshot_fields(GameWorld& world,
     entity.set_leader_id(snapshot.leader_id);
     entity.set_owner_id(snapshot.owner_id);
     entity.set_collide_ob_id(snapshot.collide_ob_id);
-
     if (statistics* const stats = entity.stats(); stats != nullptr)
     {
         stats->set_controller(nullptr);
@@ -2121,7 +2124,6 @@ void create_missing_entities(GameWorld& world,
         preferred_list.push_back(std::move(created));
     }
 }
-
 template <typename EntityList>
 void append_entities_to_index(EntityList& entities,
                               std::unordered_map<std::uint32_t, walker*>& index)
@@ -2209,7 +2211,6 @@ void rebind_guys(GameWorld& world,
             }
         }
     };
-
     bind_list(world.oblist, ob_snapshots);
     bind_list(world.fxlist, fx_snapshots);
     bind_list(world.weaplist, weap_snapshots);
@@ -2293,7 +2294,6 @@ void apply_delta_grid(og::sim::WorldSnapshot& baseline,
 {
     baseline.grid_width = delta.grid_width;
     baseline.grid_height = delta.grid_height;
-
     if (baseline.grid_width == 0 || baseline.grid_height == 0)
     {
         baseline.grid_dirty = false;
@@ -2485,6 +2485,8 @@ og::sim::EntitySnapshot capture_entity_snapshot(walker& entity,
     snapshot.possess_ticks = entity.possess_ticks();
     snapshot.special_rest_left = entity.special_rest_left();
     snapshot.special_rest_slot = entity.special_rest_slot();
+    snapshot.party_regrouping = entity.party_regrouping() ? 1 : 0;
+    snapshot.party_order_eligible = entity.party_order_eligible() ? 1 : 0;
     snapshot.team_num = entity.team_num();
     snapshot.real_team_num = entity.real_team_num();
     snapshot.user = entity.user();
@@ -2719,6 +2721,7 @@ og::sim::WorldSnapshot capture_snapshot_impl(GameWorld& world,
                                              bool consume_transients)
 {
     og::sim::WorldSnapshot snapshot;
+    snapshot.party_orders = world.party_orders;
     snapshot.tick_count = world.tick_count_;
     snapshot.rng_state = world.rng_.state_;
     snapshot.level_tick_count = world.level_tick_count();
@@ -3175,6 +3178,7 @@ bool apply_snapshot(GameWorld& world, const WorldSnapshot& snapshot)
 
     SimEventLogSuppressGuard event_guard(*gameplay_context.sim_events);
 
+    world.party_orders = snapshot.party_orders;
     world.tick_count_ = snapshot.tick_count;
     // A MID-level snapshot claims the level-change latch so the restored
     // counter survives the next tick (set_level_tick_count's contract). A
@@ -3288,6 +3292,7 @@ bool apply_snapshot(GameWorld& world, const WorldSnapshot& snapshot)
 
 void apply_delta(WorldSnapshot& baseline, const WorldSnapshot& delta)
 {
+    baseline.party_orders = delta.party_orders;
     baseline.tick_count = delta.tick_count;
     baseline.rng_state = delta.rng_state;
     baseline.level_tick_count = delta.level_tick_count;

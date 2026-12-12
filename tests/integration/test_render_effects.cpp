@@ -8175,4 +8175,3 @@ TEST(SceneLightingTable, lights_cover_fire_terrain_and_spells)
     EXPECT_EQ(nullptr, walker_light(Order::Living, FAMILY_SOLDIER));
     EXPECT_EQ(nullptr, walker_light(Order::Treasure, FAMILY_FIREBALL));
 }
-

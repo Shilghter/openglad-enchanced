@@ -462,8 +462,8 @@ bool living::act_round()
 	// tests: SemAi2.a_walker_not_facing_its_goal_spends_its_act_turning_one_notch
 	if (curdir() != enddir() && query_order() == Order::Living)
 		return turn(enddir());
-
-
+	if (og::sim::party_order_tick(*current_game->world, *this))
+		return 1;
 	// Are we performing some action?
 	// rule: A walker with queued commands carries them out before its AI; a command step that does
 	//   something ends the act.
@@ -585,7 +585,7 @@ bool living::act_round()
 						//   the bot's act.
 						// tests: LivingActFlow.a_cast_that_refuses_after_the_gates_yes_takes_the_ordinary_act_with_the_setting_on
 						// tests: LivingActFlow.a_roll_the_gate_refuses_takes_the_ordinary_act_with_the_setting_on
-						if (check_special() )
+						if (og::sim::party_order_allows_special(*current_game->world, *this) && check_special() )
 						{
 							// rule: A bot that rolled a slot casts it only if its gate
 							//   (check_special) says yes; a gate refusal is traced 'special held';
@@ -727,13 +727,14 @@ bool living::walk(float x, float y)
 	short dir;
 	//  short newdir, newcurdir;
 	//  short distance; // distance between current and desired facings
-
 	// Repeat last walk.
 	//  lastx = x;
 	//  lasty = y;
-
+	// rule: Regrouping companions refuse voluntary steps outside their planned return.
+	// tests: SimWorldHeadless.party_regroup_blocks_voluntary_steps_but_allows_forced_steps
+	if (!og::sim::party_order_allows_step(*current_game->world, *this, x, y))
+		return false;
 	dir = facing(x, y);
-
 	// rule: A walker steps only when already facing the step's direction; otherwise the walk just
 	//   records the new facing and turns one notch (a seated hero walking by keys does not turn
 	//   here, its act turns it, so it never turns twice in one tick).
@@ -752,7 +753,6 @@ bool living::walk(float x, float y)
 		{
 			return 0;
 		}
-
 			// Here we check if the move is valid
 			// Normally we would check if the object at this grid point
 			//    is passable (I cheated for now)

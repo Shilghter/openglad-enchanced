@@ -2759,7 +2759,7 @@ void GameWorld::tick()
               static_cast<unsigned>(ob->spawn_delay()),
               static_cast<unsigned>(level_tick_count_));
     };
-
+    og::sim::update_party_order_members(*this);
     // --- Entity act phase ---
     // plumbing: entity act phase over oblist; see below
     for (auto& uptr : oblist)

@@ -1303,6 +1303,16 @@ short new_score_panel(screen* s, short /*do_it*/)
         rm = s->viewob[players]->endx - OVERSCAN_PADDING;
         bm = s->viewob[players]->endy - OVERSCAN_PADDING;
 
+        const auto& party = s->world().party_orders;
+        if (party.enabled && party.order != og::sim::PartyOrder::None)
+        {
+            const char* order = party.order == og::sim::PartyOrder::Follow
+                ? "FOLLOW" : party.order == og::sim::PartyOrder::Guard
+                ? "GUARD" : "ACT AT WILL";
+            mytext.write_xy_center((lm + rm) / 2, bm - 12, YELLOW,
+                                   "ORDER: %s", order);
+        }
+
         // The counter box's horizontal plan, computed BEFORE anything on the
         // tm+4 row is drawn: the mode row's right edge is the box's LEFT edge
         // (draw_mode_panel just below), and the box itself is drawn last. One

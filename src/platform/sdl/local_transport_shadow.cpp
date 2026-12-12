@@ -2035,6 +2035,7 @@ bool local_transport_shadow_add_local_player(GameSession& session)
         runtime->server->set_player_control(new_index, control);
         server_screen->save_data.numplayers =
             static_cast<unsigned char>(new_index + 1);
+        og::sim::set_party_orders_enabled(server_world, false);
         TRACE("seats", "add_player index=%d team=%d source=%s entity=%u",
               static_cast<int>(new_index), static_cast<int>(team),
               spawned ? "spawned" : "claimed", control->entity_id());
@@ -2165,6 +2166,11 @@ bool local_transport_shadow_remove_local_player(GameSession& session,
             runtime->clients[last].server_peer_id);
         server_screen->save_data.numplayers =
             static_cast<unsigned char>(old_count - 1);
+        og::sim::set_party_orders_enabled(
+            server_screen->world(), old_count - 1 == 1 &&
+                !runtime->networked &&
+                !og::ui::is_versus_campaign(server_screen->save_data) &&
+                (server_screen->world().type & GameWorld::TYPE_SCRIPTED) == 0);
         if (runtime->server_session->game_.sim_events != nullptr)
         {
             runtime->server_session->game_.sim_events->push_notification(
@@ -2430,6 +2436,15 @@ void reset_local_transport_shadow(GameSession& session,
                                         og::sim::kControlPolicyLegacy,
                                         no_machines);
         }
+        // A replay seed already contains its recorded party-order state.
+        if (!session.replay_playback_active_)
+            og::sim::set_party_orders_enabled(
+                server_screen->world(), !runtime->networked &&
+                    !spectator_autoplay && player_count == 1 &&
+                    !og::ui::is_versus_campaign(server_screen->save_data) &&
+                    (server_screen->world().type & GameWorld::TYPE_SCRIPTED) == 0);
+        // The recorder captures the display world immediately after install.
+        gameplay_screen.world().party_orders = server_screen->world().party_orders;
         // Authoritative roll for this round's weather — legacy path only:
         // the staged load already rolled under the match-seed pin, and
         // replay playback keeps the RECORDED kind the seed snapshot carried.

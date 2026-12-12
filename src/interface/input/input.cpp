@@ -982,6 +982,36 @@ bool assignKeyFromWaitEventPolling(
     return true;
 }
 
+bool assignSoloOrderFromWaitEventPolling(int order_index,
+                                         KeyWaitPollCallback poll_callback)
+{
+    clear_events();
+    const int shifter = input_player_keys()[0][KEY_SHIFTER];
+    for (;;)
+    {
+        const void* event = wait_for_key_event_polling(poll_callback);
+        if (event == nullptr)
+            return false;
+        og::input_native::EventData data;
+        if (!as_event_data(event, data))
+            continue;
+        quit_if_quit_event(event);
+        if (data.type != og::input_native::EventType::KeyDown || data.key_repeat)
+            continue;
+        if (data.key_sym == KEYCODE_ESCAPE)
+            break;
+        // Holding the mapped Shifter is a modifier, not the answer itself.
+        if (data.key_sym == shifter)
+            continue;
+        const int binding = isPlayerHoldingKey(0, KEY_SHIFTER)
+            ? -data.key_sym : data.key_sym;
+        set_solo_order_binding(get_player_control_mode(0), order_index, binding);
+        break;
+    }
+    clear_events();
+    return true;
+}
+
 //
 // Set the keyboard array to all zeros, the
 // virgin state, nothing depressed

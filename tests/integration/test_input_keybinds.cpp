@@ -1,6 +1,7 @@
 #include <openglad/gameplay/input_action.h>
 #include <openglad/gameplay/input_state.h>
 #include <openglad/interface/input.h>
+#include <openglad/interface/screen.h>
 #include <openglad/interface/input_hardware_state.h>
 #include <openglad/interface/input_mappings.h>
 #include <openglad/interface/button.h>
@@ -116,6 +117,7 @@ struct ModeKeyBindingGuard
 struct FullControlSnapshotGuard
 {
     int modes[4];
+    int solo[2][3];
     int default_profiles[4];
     int mode4[4][NUM_KEYS];
     int mode8[4][NUM_KEYS];
@@ -128,6 +130,9 @@ struct FullControlSnapshotGuard
     FullControlSnapshotGuard()
     {
         InputHardwareState& hw = input_hardware_state();
+        for (int mode = 0; mode < 2; ++mode)
+            for (int order = 0; order < 3; ++order)
+                solo[mode][order] = hw.solo_order_keys[mode][order];
         for (int p = 0; p < 4; ++p)
         {
             modes[p] = get_player_control_mode(p);
@@ -152,6 +157,9 @@ struct FullControlSnapshotGuard
     void restore()
     {
         InputHardwareState& hw = input_hardware_state();
+        for (int mode = 0; mode < 2; ++mode)
+            for (int order = 0; order < 3; ++order)
+                hw.solo_order_keys[mode][order] = solo[mode][order];
         for (int p = 0; p < 4; ++p)
         {
             hw.player_control_default_profiles[p] =
@@ -2282,4 +2290,113 @@ TEST(InputKeybinds, restore_settings_refreshes_the_ability_select_cache)
     guard.restore();
     save_player_control_settings_to_cfg(cfg);
     cfg.save_settings();
+}
+
+TEST(InputKeybinds, solo_orders_preserve_other_bindings_and_persist_by_mode)
+{
+    FullControlSnapshotGuard guard;
+    cfg_store config;
+    config.load_settings();
+    reset_default_player_controls();
+    save_player_control_settings_to_cfg(config);
+    for (int mode : {4, 8})
+        for (int order = 0; order < 3; ++order)
+            config.apply_setting("controls", std::format("solo_mode{}_order{}", mode, order), "");
+    // A player's existing X movement wins over the new Follow default.
+    config.apply_setting("controls", "player1_mode4_key0", std::to_string(KEYCODE_x));
+    load_player_control_settings_from_cfg(config, false);
+    EXPECT_EQ(KEYCODE_z, get_solo_order_binding(4, 0));
+    EXPECT_EQ(-KEYCODE_z, get_solo_order_binding(4, 1));
+    EXPECT_EQ(KEYCODE_x, get_solo_order_binding(4, 2));
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 2));
+    EXPECT_EQ(KEYCODE_x, get_player_key_binding_for_mode(0, 4, KEY_UP));
+    EXPECT_EQ(KEYCODE_k, get_solo_order_binding(8, 0));
+    EXPECT_EQ(KEYCODE_l, get_solo_order_binding(8, 1));
+    EXPECT_EQ(KEYCODE_j, get_solo_order_binding(8, 2));
+    EXPECT_EQ(KEYCODE_LCTRL, get_player_key_binding_for_mode(0, 4, KEY_FIRE));
+    EXPECT_EQ(KEYCODE_RSHIFT, get_player_key_binding_for_mode(1, 4, KEY_FIRE));
+    set_solo_order_binding(4, 1, -KEYCODE_F9);
+    set_solo_order_binding(8, 1, KEYCODE_F10);
+    save_player_control_settings_to_cfg(config);
+    set_solo_order_binding(4, 1, KEYCODE_UNKNOWN);
+    set_solo_order_binding(8, 1, KEYCODE_UNKNOWN);
+    load_player_control_settings_from_cfg(config, false);
+    EXPECT_EQ(-KEYCODE_F9, get_solo_order_binding(4, 1));
+    EXPECT_EQ(KEYCODE_F10, get_solo_order_binding(8, 1));
+    EXPECT_EQ(KEYCODE_x, get_player_key_binding_for_mode(0, 4, KEY_UP));
+    EXPECT_EQ(KEYCODE_SPACE, effective_solo_fire_binding());
+    set_player_control_mode(0, 4);
+    set_player_key_binding(0, KEY_UP, KEYCODE_F9);
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 1));
+    EXPECT_EQ(-KEYCODE_F9, get_solo_order_binding(4, 1));
+    set_player_key_binding(0, KEY_UP, KEYCODE_x);
+    EXPECT_EQ(-KEYCODE_F9, effective_solo_order_binding(4, 1));
+    set_player_key_binding(0, KEY_UP, KEYCODE_SPACE);
+    EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
+}
+
+TEST(InputKeybinds, solo_bindings_follow_live_map_and_inactive_saved_map)
+{
+    constexpr int kF20 = static_cast<int>(SDLK_F20);
+    FullControlSnapshotGuard guard;
+    reset_default_player_controls();
+    set_player_control_mode(0, 4);
+    auto& active = og::runtime::current_session->player_keys_[0];
+    active[KEY_FIRE] = kF20;
+    set_solo_order_binding(4, 0, kF20);
+    EXPECT_EQ(kF20, effective_solo_fire_binding());
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
+    active[KEY_FIRE] = og::input::kWebControlDefaults ? KEYCODE_LCTRL : KEYCODE_z;
+    EXPECT_EQ(active[KEY_FIRE], effective_solo_fire_binding());
+    active[KEY_FIRE] = KEYCODE_LCTRL;
+    active[KEY_UP] = KEYCODE_SPACE;
+    EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
+    set_solo_order_binding(4, 0, KEYCODE_SPACE);
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
+    set_player_control_mode(0, 8);
+    active[KEY_UP] = kF20;
+    set_solo_order_binding(8, 0, kF20);
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(8, 0));
+    EXPECT_EQ(KEYCODE_LCTRL, effective_solo_fire_binding());
+    EXPECT_EQ(KEYCODE_UNKNOWN, effective_solo_order_binding(4, 0));
+}
+
+TEST(InputKeybinds, solo_fire_sampling_preserves_touch_and_uses_live_override)
+{
+    constexpr int kF20 = static_cast<int>(SDLK_F20);
+    FullControlSnapshotGuard guard;
+    auto& enabled = og::runtime::current_session->myscreen_->world().party_orders.enabled;
+    struct RestoreEnabled { bool& value; bool old; ~RestoreEnabled() { value = old; } } restore{enabled, enabled};
+    enabled = true;
+    reset_default_player_controls();
+    disablePlayerJoystick(0);
+    set_player_control_mode(0, 4);
+    KeyStateGuard ctrl(SDL_SCANCODE_LCTRL);
+    KeyStateGuard space(SDL_SCANCODE_SPACE);
+    KeyStateGuard f20(SDL_SCANCODE_F20);
+    ctrl.set(false);
+    space.set(false);
+    f20.set(false);
+    InputState input{};
+    input.clear();
+    auto& touch = input_hardware_state().touch_keystate[0][KEY_FIRE];
+    touch = true;
+    input_state_from_sdl(input);
+    EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
+    touch = false;
+    ctrl.set(true);
+    input_state_from_sdl(input);
+    EXPECT_FALSE(input.players[0].held[KEY_FIRE]);
+    space.set(true);
+    input_state_from_sdl(input);
+    EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
+    space.set(false);
+    ctrl.set(false);
+    og::runtime::current_session->player_keys_[0][KEY_FIRE] = kF20;
+    f20.set(true);
+    input_state_from_sdl(input);
+    EXPECT_TRUE(input.players[0].held[KEY_FIRE]);
+    f20.set(false);
+    input_state_from_sdl(input);
+    EXPECT_FALSE(input.players[0].held[KEY_FIRE]);
 }
