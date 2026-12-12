@@ -38,11 +38,28 @@ namespace {
 static_assert(kKeymapLegendBottomY < kAbilitiesFooterY,
               "the legend ends above BACK");
 
+RowState keymap_order_state(const MenuLabelContext&);
+
 constexpr MenuButtonSpec kKeymapRows[] = {
     {.id = "keymap_back", .label = "BACK", .hotkey = KEYSTATE_ESCAPE,
      .x = kAbilitiesLeftColX, .y = kAbilitiesFooterY, .w = kAbilitiesBackW,
      .h = kAbilitiesFooterH, .action = ButtonAction::ReturnMenu,
-     .arg = MENU_EXIT},
+     .arg = MENU_EXIT, .nav = {.up = 1, .down = 1}},
+    {.id = "keymap_guard_here", .label = "", .x = kKeymapOrderX,
+     .y = kKeymapOrderY, .w = kKeymapOrderWidth, .h = kKeymapOrderHeight,
+     .action = ButtonAction::MenuSpecRow, .arg = 1,
+     .nav = {.up = 0, .down = 0, .right = 2},
+     .state_override = &keymap_order_state, .no_draw = true, .cell_highlight = true},
+    {.id = "keymap_act_at_will", .label = "", .x = kKeymapOrderX + kKeymapOrderPitch,
+     .y = kKeymapOrderY, .w = kKeymapOrderWidth, .h = kKeymapOrderHeight,
+     .action = ButtonAction::MenuSpecRow, .arg = 2,
+     .nav = {.up = 0, .down = 0, .left = 1, .right = 3},
+     .state_override = &keymap_order_state, .no_draw = true, .cell_highlight = true},
+    {.id = "keymap_follow_me", .label = "", .x = kKeymapOrderX + 2 * kKeymapOrderPitch,
+     .y = kKeymapOrderY, .w = kKeymapOrderWidth, .h = kKeymapOrderHeight,
+     .action = ButtonAction::MenuSpecRow, .arg = 3,
+     .nav = {.up = 0, .down = 0, .left = 2},
+     .state_override = &keymap_order_state, .no_draw = true, .cell_highlight = true},
 };
 
 struct KeymapScreenState {
@@ -51,9 +68,44 @@ struct KeymapScreenState {
     std::vector<std::string> legend;
     keyboard_picture::Output picture;
     bool session_ended = false;
+    int seat = -1;
 };
 
 KeymapScreenState* g_keymap = nullptr;
+
+RowState keymap_order_state(const MenuLabelContext&)
+{
+    return g_keymap != nullptr && g_keymap->seat == 0 && !playerHasJoystick(0)
+        ? RowState::Visible : RowState::Hidden;
+}
+
+void keymap_rewire(button* buttons, int count, int&)
+{
+    if (count < 4) return;
+    const bool show = keymap_order_state({}) == RowState::Visible;
+    buttons[0].nav.up = show ? 1 : -1;
+    buttons[0].nav.down = show ? 1 : -1;
+}
+
+bool keymap_wait_poll()
+{
+    if (g_keymap == nullptr || g_keymap->host == nullptr ||
+        g_keymap->host->pump == nullptr)
+        return picker_lobby_poll_keep_waiting();
+    if (g_keymap->host->pump(g_keymap->host->pump_context)) return true;
+    g_keymap->session_ended = true;
+    return false;
+}
+
+Sint32 keymap_on_row(int row, void*)
+{
+    if (row >= 1 && row <= 3 && keymap_order_state({}) == RowState::Visible) {
+        (void)rebind_solo_order_with_poll(row - 1, &keymap_wait_poll);
+        save_player_keys_after_remap(0);
+        TRACE("keymap", "order rebound %d", row - 1);
+    }
+    return MENU_OK;
+}
 
 std::vector<button>& keymap_buttons()
 {
@@ -132,6 +184,16 @@ void keymap_draw_content(void* screen_state)
     screen* const scr = og::runtime::current_session->myscreen_;
     scr->text_normal.write_xy_center(160, kKeymapTitleY, DARK_BLUE, "%s",
                                      state->title.c_str());
+    if (keymap_order_state({}) == RowState::Visible) {
+        constexpr const char* labels[] = {"GUARD HERE", "ACT AT WILL", "FOLLOW ME"};
+        for (int i = 0; i < 3; ++i) {
+            const int x = kKeymapOrderX + i * kKeymapOrderPitch + 3;
+            scr->text_normal.write_xy(x, kKeymapOrderY + 2, DARK_BLUE, "%s", labels[i]);
+            std::string key = solo_order_key_display_name(i);
+            if (key.size() > 15) key.resize(15);
+            scr->text_normal.write_xy(x, kKeymapOrderY + 12, DARK_BLUE, "%s", key.c_str());
+        }
+    }
     int y = kKeymapLegendY;
     for (const std::string& line : state->legend) {
         scr->text_normal.write_xy(kKeymapLegendX, y, DARK_BLUE, "%s",
@@ -143,6 +205,8 @@ void keymap_draw_content(void* screen_state)
 bool keymap_pause_frame_tick(void* screen_state, int /*frame*/)
 {
     auto* const state = static_cast<KeymapScreenState*>(screen_state);
+    if (state != nullptr && state->session_ended)
+        return false;
     if (state == nullptr || state->host == nullptr ||
         state->host->pump == nullptr)
         return true;
@@ -226,6 +290,7 @@ const MenuScreenSpec& keymap_menu_screen_spec()
         .row_count = static_cast<int>(std::size(kKeymapRows)),
         .buttons_accessor = &picker_keymap_buttons,
         .count_accessor = &picker_keymap_button_count,
+        .nav = {.kind = NavProgramKind::Rewire, .rewire = &keymap_rewire},
         // Opened from the Base Camp seat screen: a joiner parked here follows
         // the host's GO like every team-build screen.
         .remote_start = RemoteStartScope::TeamBuildScope,
@@ -233,6 +298,7 @@ const MenuScreenSpec& keymap_menu_screen_spec()
         .polls_lobby = true,
         .draw_background = &keymap_draw_background,
         .draw_content = &keymap_draw_content,
+        .on_spec_row = &keymap_on_row,
         .exit_value = MENU_REDRAW,
     };
     return spec;
@@ -246,6 +312,7 @@ const MenuScreenSpec& keymap_pause_menu_screen_spec()
         .row_count = static_cast<int>(std::size(kKeymapRows)),
         .buttons_accessor = &picker_keymap_buttons,
         .count_accessor = &picker_keymap_button_count,
+        .nav = {.kind = NavProgramKind::Rewire, .rewire = &keymap_rewire},
         .remote_start = RemoteStartScope::None,
         // Pause family: a mid-mission modal card, never faded (#237).
         .kind = MenuScreenKind::Overlay,
@@ -253,6 +320,7 @@ const MenuScreenSpec& keymap_pause_menu_screen_spec()
         .draw_background = &keymap_draw_background,
         .draw_content = &keymap_draw_content,
         .frame_tick = &keymap_pause_frame_tick,
+        .on_spec_row = &keymap_on_row,
         .exit_value = MENU_REDRAW,
     };
     return spec;
@@ -272,6 +340,7 @@ Sint32 run_keymap_screen(int seat, const KeymapScreenHost& host,
 
     KeymapScreenState state;
     state.host = &host;
+    state.seat = seat;
     std::vector<KeymapSeatView> views;
     keyboard_picture::Input input;
     input.web = og::input::kWebControlDefaults;

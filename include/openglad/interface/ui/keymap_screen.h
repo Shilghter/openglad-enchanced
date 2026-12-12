@@ -33,7 +33,7 @@ inline constexpr int kKeymapTitleY = 8;
 inline constexpr int kKeymapBandX = kChangelogBandX;
 inline constexpr int kKeymapBandY = 24;
 inline constexpr int kKeymapBandW = kChangelogBandW;
-inline constexpr int kKeymapBandH = kChangelogBandH;
+inline constexpr int kKeymapBandH = kChangelogBandH - 24;
 inline constexpr int kKeymapLegendX = kKeymapBandX;
 inline constexpr int kKeymapLegendY = kKeymapBandY + kKeymapBandH + 8;
 inline constexpr int kKeymapLegendPitch = 8;
@@ -45,6 +45,13 @@ inline constexpr std::size_t kKeymapMaxGlyphs = 48;
 inline constexpr int kKeymapLegendBottomY =
     kKeymapLegendY +
     kKeymapLegendPitch * static_cast<int>(kKeymapLegendLines - 1) + 6;
+
+// Three equal order cells under the legend, above the footer.
+inline constexpr int kKeymapOrderY = kKeymapLegendBottomY + 5;
+inline constexpr int kKeymapOrderX = kKeymapBandX;
+inline constexpr int kKeymapOrderPitch = 99;
+inline constexpr int kKeymapOrderWidth = 96;
+inline constexpr int kKeymapOrderHeight = 22;
 
 // One of this machine's seats: its local controller slot (the row of
 // input_player_keys()) and the player number it plays as.

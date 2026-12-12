@@ -35,6 +35,7 @@
 #include <openglad/platform/sai2x.h>
 
 #include "../../src/interface/ui/picker_sdl_defs.h"
+#include "test_click_ladder.h"
 #include "test_escape_tail.h"
 #include "test_fake_lobby_client.h"
 #include "test_frame_capture.h"
@@ -355,8 +356,8 @@ TEST(KeymapScreen, base_camp_copy_is_in_the_registry_and_the_pause_copy_is_an_ov
     EXPECT_EQ(og::ui::MenuScreenKind::Overlay, pause.kind);
     EXPECT_EQ(og::ui::RemoteStartScope::None, pause.remote_start);
     EXPECT_NE(nullptr, pause.frame_tick);
-    // One BACK row, bottom left, Escape.
-    ASSERT_EQ(1, host.spec->row_count);
+    // BACK plus the three player-one order cells.
+    ASSERT_EQ(4, host.spec->row_count);
     EXPECT_STREQ("keymap_back", host.spec->rows[0].id);
     EXPECT_EQ(KEYSTATE_ESCAPE, host.spec->rows[0].hotkey);
 }
@@ -653,4 +654,62 @@ TEST(KeymapScreen, zz_capture_four_seats_one_on_a_pad)
     SDL_CloseJoystick(pad);
     SDL_DetachVirtualJoystick(id);
     og::input_native::joystick_quit_subsystem();
+}
+
+
+TEST(KeymapScreen, player_one_order_cells_navigate_and_rebind)
+{
+    ASSERT_TRUE(E_Screen);
+    ControlsRestore restore;
+    set_player_control_mode(0, 4);
+    int saved[3];
+    for (int i = 0; i < 3; ++i) saved[i] = get_solo_order_binding(4, i);
+    struct RestoreOrders {
+        int* keys;
+        ~RestoreOrders() {
+            for (int i = 0; i < 3; ++i) set_solo_order_binding(4, i, keys[i]);
+            save_player_keys_after_remap(0);
+            og::input::testing_clear_key_wait_events();
+        }
+    } restore_orders{saved};
+    const auto& spec = og::ui::keymap_menu_screen_spec();
+    ASSERT_EQ(4, spec.row_count);
+    EXPECT_EQ(2, spec.rows[1].nav.right);
+    EXPECT_EQ(3, spec.rows[2].nav.right);
+    EXPECT_EQ(0, spec.rows[3].nav.down);
+    for (const int key : {SDLK_F13, SDLK_F14, SDLK_F15}) {
+        og::input_native::EventData event;
+        event.type = og::input_native::EventType::KeyDown;
+        event.key_sym = key;
+        og::input::testing_push_key_wait_event(event);
+    }
+    struct Flow { std::atomic<bool> finished{false}; } flow;
+    trace_clear();
+    SDL_Thread* thread = SDL_CreateThread([](void* data) -> int {
+        auto& flow = *static_cast<Flow*>(data);
+        const auto leave = [&flow](int leg, const char* why) {
+            return escape_to_the_main_thread(flow.finished, leg, why, kKeymapDoor);
+        };
+        const char* ids[] = {"keymap_guard_here", "keymap_act_at_will", "keymap_follow_me"};
+        const char* traces[] = {"order rebound 0", "order rebound 1", "order rebound 2"};
+        for (int i = 0; i < 3; ++i) {
+            if (!wait_for_interactable(ids[i], 15000) ||
+                !click_and_acknowledge_trace(ids[i], "keymap", traces[i], false))
+                return leave(i + 1, "order cell did not rebind");
+        }
+        return leave(0, "");
+    }, "keymap_orders", &flow);
+    ASSERT_NE(nullptr, thread);
+    og::ui::KeymapScreenHost host;
+    host.seats = {{0, 1}};
+    EXPECT_EQ(MENU_REDRAW, og::ui::run_keymap_screen(0, host));
+    flow.finished.store(true);
+    int result = 0;
+    SDL_WaitThread(thread, &result);
+    escape_tail_join_hygiene();
+    clear_allbuttons();
+    EXPECT_EQ(0, result);
+    EXPECT_EQ(SDLK_F13, get_solo_order_binding(4, 0));
+    EXPECT_EQ(SDLK_F14, get_solo_order_binding(4, 1));
+    EXPECT_EQ(SDLK_F15, get_solo_order_binding(4, 2));
 }
