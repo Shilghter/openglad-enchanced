@@ -21,7 +21,7 @@ A presentation-only visual remaster that preserves the classic look by default a
   - Adds NW-lit floor contact shadows (tile ambient occlusion) around walls, columns, boulders, cliffs, and trees when `effects.shadows` and `effects.lighting` are enabled.
 - **Bloom (`Bloom: On / Off`)**
   - Configurable in **Graphics FX** (`effects.bloom`, defaulting to `on`).
-  - Adds a soft glow with a filmic highlight roll-off around bright colorful pixels, spells, and light sources (automatically superseding the legacy flat `fire_glow` stamp when both lighting and bloom are active).
+  - Adds a soft glow with sub-linear bloom saturation and a filmic highlight roll-off around bright colorful pixels, spells, and light sources so busy fights stay vivid without washing out (automatically superseding the legacy flat `fire_glow` stamp when both lighting and bloom are active).
 
 ---
 
