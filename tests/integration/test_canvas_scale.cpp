@@ -2251,13 +2251,18 @@ TEST(RenderBackendRecreate, request_is_consumed_at_present_on_shared_pair)
     EXPECT_EQ(1, s->redrawme)
         << "the recreate must force a full repaint on the next frame";
 
-    // Constructor parity on the rebuilt UI texture: opaque nearest present.
+    // Constructor parity on the rebuilt UI texture: opaque present, scaled
+    // by the presenter's pixel filter (Sharp = PIXELART, Blocky = NEAREST),
+    // which swap re-applies to the rebuilt texture.
     SDL_BlendMode blend = SDL_BLENDMODE_INVALID;
     ASSERT_TRUE(SDL_GetTextureBlendMode(E_Screen->render_tex, &blend));
     EXPECT_EQ(SDL_BLENDMODE_NONE, blend);
     SDL_ScaleMode scale = SDL_SCALEMODE_INVALID;
     ASSERT_TRUE(SDL_GetTextureScaleMode(E_Screen->render_tex, &scale));
-    EXPECT_EQ(SDL_SCALEMODE_NEAREST, scale);
+    EXPECT_EQ(E_Screen->pixel_filter() == og::PixelFilter::Blocky
+                  ? SDL_SCALEMODE_NEAREST
+                  : SDL_SCALEMODE_PIXELART,
+              scale);
     int tw = 0, th = 0;
     query_texture_dims(E_Screen->render_tex, &tw, &th);
     EXPECT_EQ(320, tw);

@@ -6,6 +6,8 @@
 #include <openglad/interface/render/view.h>
 #include <openglad/interface/screen.h>
 #include <openglad/legacy/base.h>
+#include <openglad/resources/gparser.h>
+#include <string>
 #include <gtest/gtest.h>
 #include <memory>
 #include <vector>
@@ -98,9 +100,17 @@ TEST(ViewDraw, redraw_refuses_the_ui_canvas_and_paints_on_the_world_canvas)
     ASSERT_EQ(0, cleared) << "clearbuffer must leave the pane black first, or "
                              "the painted-pixel check below proves nothing";
 
+    // get_pixel(int*) reverse-maps RGB to a palette index; scene lighting
+    // shades pixels off the palette, so read the pane unlit.
+    const std::string saved_lighting = cfg.get_setting("effects", "lighting");
+    const std::string saved_bloom = cfg.get_setting("effects", "bloom");
+    cfg.apply_setting("effects", "lighting", "off");
+    cfg.apply_setting("effects", "bloom", "off");
     ASSERT_TRUE(vs->redraw()) << "redraw() on the World canvas must compose";
     int painted = 0;
     game()->get_pixel(vs->xloc + 1, vs->yloc + 1, &painted);
+    cfg.apply_setting("effects", "lighting", saved_lighting);
+    cfg.apply_setting("effects", "bloom", saved_bloom);
     EXPECT_NE(0, painted) << "the composed pane must carry terrain pixels";
 
     vs->control = saved_control;

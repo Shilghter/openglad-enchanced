@@ -3447,7 +3447,7 @@ TEST(MenuEngine, display_settings_index_drift_pins_and_label_bindings)
 
     button* buttons = spec.buttons_accessor();
     const int count = spec.count_accessor();
-    ASSERT_EQ(9, count);
+    ASSERT_EQ(10, count);
     EXPECT_EQ("display_back", buttons[kDisplayMenuBackIndex].id);
     EXPECT_EQ("display_mode", buttons[kDisplayMenuModeIndex].id);
     EXPECT_EQ("display_resolution", buttons[kDisplayMenuResolutionIndex].id);
@@ -3462,6 +3462,9 @@ TEST(MenuEngine, display_settings_index_drift_pins_and_label_bindings)
     EXPECT_EQ("brightness_plus", buttons[8].id);
     EXPECT_EQ(nullptr, spec.rows[7].label_binding.formatter);
     EXPECT_EQ(nullptr, spec.rows[8].label_binding.formatter);
+    // The pixel filter row appends last, cfg-derived like the cyclers.
+    EXPECT_EQ("display_pixels", buttons[9].id);
+    ASSERT_NE(nullptr, spec.rows[9].label_binding.formatter);
 
     og::ui::MenuLabelContext context;
     const og::ui::LabelFormatter mode_formatter =

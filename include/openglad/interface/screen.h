@@ -240,6 +240,7 @@ public:
     void draw_text_bar(Sint32 x1, Sint32 y1, Sint32 x2, Sint32 y2) override;
 
     void darken_screen() override;
+    bool active_canvas_rgb(CanvasRgbView& out) override;
 
     void swap();
 

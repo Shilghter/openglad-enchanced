@@ -1441,15 +1441,19 @@ void effects_screen_shake_offset(int strength, int& dx, int& dy)
 static std::uint32_t outdoor_memo_tick = 0;
 static bool outdoor_memo_valid = false;
 static bool outdoor_memo = false;
+static int outdoor_memo_floor = 0;
 
-static bool single_floor_reads_outdoor(GameWorld& world)
+// The terrain vote for one floor's grid (the memo also keys on the floor:
+// weather asks about floor 0, the scene lighting about the camera floor).
+static bool floor_reads_outdoor(GameWorld& world, int floor)
 {
-	if (outdoor_memo_valid && outdoor_memo_tick == frame_tick)
+	if (outdoor_memo_valid && outdoor_memo_tick == frame_tick &&
+	    outdoor_memo_floor == floor)
 		return outdoor_memo;
-	const PixieData& grid = world.grid_for_floor(0);
+	const PixieData& grid = world.grid_for_floor(floor);
 	if (!grid.valid())
 		return false;
-	smoother& sm = world.smoother_for_floor(0);
+	smoother& sm = world.smoother_for_floor(floor);
 	int outdoor = 0;
 	const int total = static_cast<int>(grid.w) * static_cast<int>(grid.h);
 	for (int y = 0; y < static_cast<int>(grid.h); y++)
@@ -1476,10 +1480,29 @@ static bool single_floor_reads_outdoor(GameWorld& world)
 			}
 	outdoor_memo = total > 0 && outdoor * 2 >= total;
 	outdoor_memo_tick = frame_tick;
+	outdoor_memo_floor = floor;
 	outdoor_memo_valid = true;
 	TRACE("effects", "outdoor %d/%d verdict=%d", outdoor, total,
 	      outdoor_memo ? 1 : 0);
 	return outdoor_memo;
+}
+
+static bool single_floor_reads_outdoor(GameWorld& world)
+{
+	return floor_reads_outdoor(world, 0);
+}
+
+bool effects_camera_floor_reads_outdoor(viewscreen* vs, GameWorld& world)
+{
+	if (vs == nullptr)
+		return false;
+	const int floor_count = world.floor_count();
+	const int floor = vs->current_floor_;
+	if (floor_count > 1 && floor == floor_count - 1)
+		return true;
+	if (floor < 0 || floor >= floor_count)
+		return false;
+	return floor_reads_outdoor(world, floor);
 }
 
 // vs is non-null: both callers (the redraw overloads) pass `this`.

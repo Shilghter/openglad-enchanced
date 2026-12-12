@@ -16,6 +16,7 @@
 #include <openglad/core/text_wrap.h>
 #include <openglad/core/util.h>
 #include <openglad/core/scale_mode.h>
+#include <openglad/core/light_field.h>
 #include <optional>
 #include <openglad/core/tower_constants.h>
 #include <openglad/gameplay/families/family_descriptor.h>
@@ -1308,6 +1309,40 @@ std::string cycle_smoothing(const std::string& current)
     if (mode == og::WorldScaleMode::Eagle)
         return "off";
     return "sai";
+}
+
+std::string cycle_lighting(const std::string& current)
+{
+    return std::string(og::light::lighting_level_value(
+        og::light::next_lighting_level(og::light::parse_lighting_level(current))));
+}
+
+std::string format_lighting_label(const std::string& value)
+{
+    switch (og::light::parse_lighting_level(value))
+    {
+    case og::light::LightingLevel::Off:
+        return "Light: Off";
+    case og::light::LightingLevel::Dim:
+        return "Light: Dim";
+    case og::light::LightingLevel::Bright:
+        return "Light: Bright";
+    case og::light::LightingLevel::Normal:
+        break;
+    }
+    return "Light: Normal";
+}
+
+std::string cycle_pixel_filter(const std::string& current)
+{
+    return og::parse_pixel_filter(current) == og::PixelFilter::Sharp
+        ? "blocky" : "sharp";
+}
+
+std::string format_pixel_filter_label(const std::string& value)
+{
+    return og::parse_pixel_filter(value) == og::PixelFilter::Sharp
+        ? "Pixels: Sharp" : "Pixels: Blocky";
 }
 
 std::string format_smoothing_label(const std::string& value, bool supported)

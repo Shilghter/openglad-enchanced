@@ -411,11 +411,12 @@ const std::set<std::string> kDifficultyScreenIds = {
 
 // kDisplaySettingsRows, whole. Mode and resolution are hidden only on the
 // TV/mobile/web fork (display_settings_platform_rewire); a desktop build
-// publishes all nine.
+// publishes all ten.
 const std::set<std::string> kDisplayScreenIds = {
     "display_back",      "display_mode",   "display_resolution",
     "overscan_minus",    "overscan_plus",  "display_zoom",
     "display_smoothing", "brightness_minus", "brightness_plus",
+    "display_pixels",
 };
 
 // A film toggle and the cfg flag it writes -- the value the click ladder
@@ -465,7 +466,7 @@ const std::vector<FxScreenPlan>& fx_screen_plans()
         {"graphics_fx",
          "graphics_fx_back",
          {"toggle_hit_flash", "toggle_shadows", "toggle_dust",
-          "toggle_fire_glow", "toggle_floor_glide"},
+          "toggle_fire_glow", "toggle_floor_glide", "toggle_bloom"},
          {{"toggle_weather", "effects", "weather"},
           {"toggle_shadows", "effects", "shadows"},
           {"toggle_fire_glow", "effects", "fire_glow"},
@@ -474,7 +475,8 @@ const std::vector<FxScreenPlan>& fx_screen_plans()
           "toggle_gore", "toggle_shadows", "toggle_reflections",
           "toggle_weather", "toggle_dust", "depth_fx", "toggle_trails",
           "toggle_fire_glow", "toggle_ripples", "toggle_screen_shake",
-          "toggle_floor_glide", "toggle_color_cycling"}},
+          "toggle_floor_glide", "toggle_color_cycling", "lighting",
+          "toggle_bloom"}},
     };
     return plans;
 }
@@ -946,8 +948,8 @@ TEST(MenuCapture, zz_capture_menu_effects)
                                              menu_effects_injector, state,
                                              injector_result));
 
-    // 4 + 4 + 5 nav steps down the three screens' left columns.
-    expect_scene_completed(state, injector_result, 13, 3);
+    // 4 + 4 + 6 nav steps down the three screens' left columns.
+    expect_scene_completed(state, injector_result, 14, 3);
     verify_captured_frames("menu_effects", 3);
     const std::vector<FxScreenPlan>& plans = fx_screen_plans();
     for (std::size_t i = 0; i < plans.size(); ++i)

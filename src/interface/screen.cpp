@@ -987,6 +987,11 @@ void screen::darken_screen()
     video_impl_->darken_screen();
 }
 
+bool screen::active_canvas_rgb(CanvasRgbView& out)
+{
+    return video_impl_ != nullptr && video_impl_->active_canvas_rgb(out);
+}
+
 //buffers: like buffer_to_screen but automaticaly swaps the entire screen
 void screen::swap()
 {

@@ -1476,6 +1476,17 @@ std::string cycle_smoothing(const std::string& current);
 std::string format_smoothing_label(const std::string& value,
                                    bool supported = true);
 
+// GRAPHICS FX scene-lighting selector (cfg effects/lighting):
+// off -> dim -> normal -> bright -> off; unknown/empty reads "normal".
+// Labels "Light: Off" .. "Light: Bright" fit the 90px FX face (15 chars).
+std::string cycle_lighting(const std::string& current);
+std::string format_lighting_label(const std::string& value);
+
+// DISPLAY pixel filter (cfg graphics/pixel_filter): sharp <-> blocky;
+// unknown/empty reads "sharp". "Pixels: Sharp" / "Pixels: Blocky".
+std::string cycle_pixel_filter(const std::string& current);
+std::string format_pixel_filter_label(const std::string& value);
+
 // DISPLAY settings (cfg graphics/fullscreen + graphics/width/height).
 //
 // Display mode: "off" (windowed), "borderless" (desktop fullscreen) and

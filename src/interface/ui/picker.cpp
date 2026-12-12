@@ -4181,6 +4181,27 @@ Sint32 change_zoom()
    return MENU_OK;
 }
 
+// GRAPHICS FX light selector: step cfg effects/lighting
+// off -> dim -> normal -> bright -> off. Render-only; the face re-derives
+// from cfg each frame through the row's LabelBinding.
+Sint32 change_lighting()
+{
+   cfg.apply_setting("effects", "lighting",
+                     og::ui::cycle_lighting(cfg.get_setting("effects", "lighting")));
+   return MENU_OK;
+}
+
+// DISPLAY pixel filter: flip cfg graphics/pixel_filter and push it to the
+// presenter (reapply_world_scale re-reads graphics/*; canvas dims stay put).
+Sint32 change_pixel_filter()
+{
+   cfg.apply_setting("graphics", "pixel_filter",
+                     og::ui::cycle_pixel_filter(
+                         cfg.get_setting("graphics", "pixel_filter")));
+   og::runtime::current_session->myscreen_->reapply_world_scale();
+   return MENU_OK;
+}
+
 Sint32 change_smoothing()
 {
    const std::string current = og::ui::effective_smoothing_setting(

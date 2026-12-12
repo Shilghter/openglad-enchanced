@@ -391,4 +391,21 @@ inline WorldScaleMode parse_smoothing_setting(std::string_view value)
     return WorldScaleMode::Integer; // "off"/absent: plain nearest stretch
 }
 
+// graphics/pixel_filter: how the GPU enlarges the canvas pixels onto the
+// window. "sharp" (the default) keeps every game pixel the same on-screen
+// size and softens only the one-pixel seam the fractional scale leaves
+// (SDL_SCALEMODE_PIXELART), so scrolling no longer shimmers; "blocky" is
+// the classic plain nearest stretch, whose pixels alternate between two
+// widths at non-integer scales. Unknown reads Sharp.
+enum class PixelFilter : unsigned char
+{
+    Sharp,
+    Blocky,
+};
+
+inline PixelFilter parse_pixel_filter(std::string_view value)
+{
+    return value == "blocky" ? PixelFilter::Blocky : PixelFilter::Sharp;
+}
+
 } // namespace og
