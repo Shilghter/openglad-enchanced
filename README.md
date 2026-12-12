@@ -1,10 +1,11 @@
-# Openglad (Personal Fork)
+# Openglad Enchanced
 
-A personal fork of [Openglad](https://github.com/openglad/openglad) — the community-enhanced open-source port of the 1996 game *Gladiator*.
+This is a fork of [Openglad](https://github.com/openglad/openglad) in which I build changes that alter mechanics or looks, hence the fork. 
+Original openglad stay true to the original game, adds new campaings, multiplayer and lot of QoL or otherwise features, but the core game stays pretty much as it were. 
+I do understand community generally wants Vanilla+ experience, but I wanted to go a little more wild with alterations, hence my fork. 
 
-This fork adds two features on top of upstream Openglad:
+So far I have built folowign features:
 
----
 
 ## 1. Graphics Remaster: Sharp Scaling, Scene Lighting & Bloom
 
