@@ -1,12 +1,17 @@
 name: WASM E2E Tests
 
+# Fork note: this ran as a reusable workflow under release.yml, which is
+# removed on this fork along with the Cloudflare deploy job (the fork has no
+# deploy credentials). It now runs on its own; the tested dist/ is kept as
+# the downloadable `wasm-dist` run artifact.
 on:
-  workflow_call:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
-  deployments: write
-  pull-requests: write
 
 # Large Nix closures otherwise fan out enough cache downloads for hosted-runner
 # TLS resets to poison a ranged NAR resume. Keep every job on a bounded,
@@ -333,190 +338,3 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 14
-
-  # The WebKit touch job is advisory (continue-on-error): its result never
-  # decided a deploy, only delayed one by the 3m47s it runs past the browser
-  # matrix (2026-11-13). It is not a dependency.
-  deploy:
-    name: Deploy tested WASM artifact
-    needs: [build, browser, browser-completeness]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: nix develop .#ci-web --command bash -e {0}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-nix # v31
-      - uses: actions/download-artifact@v8
-        with:
-          name: wasm-dist
-          path: .
-      # #508: the same reader as the build job's step (scripts/web/build_stamp.py,
-      # unit-tested there). A build off master gets an empty version and alias.
-      - name: Read the build stamp
-        id: stamp
-        env:
-          EXPECT_ON_MASTER: ${{ ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master') && '1' || '0' }}
-        run: |
-          python3 scripts/web/build_stamp.py --header build/web-emscripten/og_git_hash.h \
-            --expect-on-master "$EXPECT_ON_MASTER" --rev-count "$(git rev-list --count HEAD)" \
-            --short-hash "$(git rev-parse --short=8 HEAD)" --output-file "$GITHUB_OUTPUT"
-
-      - name: Deploy PR preview to Cloudflare Pages
-        id: preview
-        if: >-
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.actor != 'dependabot[bot]'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: >-
-            pages deploy dist
-            --project-name=openglad
-            --branch=pr-${{ github.event.pull_request.number }}
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Add preview link to workflow summary
-        if: steps.preview.outcome == 'success'
-        env:
-          PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}.openglad.pages.dev
-          IMMUTABLE_URL: ${{ steps.preview.outputs.deployment-url }}
-        run: |
-          {
-            echo "### Play this PR"
-            echo
-            echo "[${PREVIEW_URL}](${PREVIEW_URL})"
-            echo
-            echo "This stable address tracks the latest successful WASM build for PR #${{ github.event.pull_request.number }}."
-            echo
-            echo "Immutable deployment: ${IMMUTABLE_URL}"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # One sticky comment per PR, updated in place on every push, so the link
-      # is where a reviewer looks instead of buried in a job summary (#275).
-      # The hash comes from the built artifact's stamp, so the comment cannot
-      # claim a build the main menu disagrees with.
-      - name: Comment the preview link on the pull request
-        if: steps.preview.outcome == 'success'
-        uses: actions/github-script@v9
-        env:
-          PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}.openglad.pages.dev
-          IMMUTABLE_URL: ${{ steps.preview.outputs.deployment-url }}
-          STAMP_HASH: ${{ steps.stamp.outputs.hash }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        with:
-          script: |
-            const marker = '<!-- wasm-preview-link -->';
-            if (!context.payload.pull_request) {
-              core.info('Not a pull request event; skipping the preview comment.');
-              return;
-            }
-            const body = [
-              marker,
-              '### Play this PR in your browser',
-              '',
-              `**${process.env.PREVIEW_URL}** — tracks the newest passing WASM build of this PR.`,
-              '',
-              `Currently serving \`${process.env.STAMP_HASH}\`, the commit the main menu stamps bottom-centre; quote it in bug reports. A pull-request build has no version number: the commit count becomes a version only on master. Immutable link for this exact build: ${process.env.IMMUTABLE_URL}`,
-              '',
-              `Run: ${process.env.RUN_URL}`,
-            ].join('\n');
-            try {
-              const { owner, repo } = context.repo;
-              const issue_number = context.payload.pull_request.number;
-              const comments = await github.paginate(github.rest.issues.listComments, {
-                owner, repo, issue_number, per_page: 100,
-              });
-              const existing = comments.find(
-                (c) => c.user?.type === 'Bot' && c.body?.includes(marker),
-              );
-              if (existing) {
-                await github.rest.issues.updateComment({
-                  owner, repo, comment_id: existing.id, body,
-                });
-                core.info(`Updated preview comment ${existing.id}`);
-              } else {
-                await github.rest.issues.createComment({ owner, repo, issue_number, body });
-                core.info('Created preview comment');
-              }
-            } catch (error) {
-              core.warning(`Unable to create/update the preview comment: ${error.message}`);
-            }
-
-      # Production deploy: master pushes (and manual master recovery) ship the
-      # exact dist/ the Playwright suite above just validated, and this
-      # workflow is the only thing that deploys production. The relay worker
-      # (rooms + cloud-save vault) deploys first so a Durable Object migration
-      # is always live before any client that needs it. The same dist/ then
-      # goes to the permanent v2-<count> alias BEFORE production: a failed
-      # archive leaves production untouched, and /versions can never advertise
-      # a version whose alias does not exist. The relay requires Node >= 22
-      # (relay/package.json engines), hence the second setup-node.
-      - name: Set up Node.js for relay deploy
-        if: >-
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/master' &&
-          github.repository == 'openglad/openglad'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: relay/package-lock.json
-
-      - name: Install relay npm dependencies
-        if: >-
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/master' &&
-          github.repository == 'openglad/openglad'
-        working-directory: relay
-        run: npm ci
-
-      - name: Deploy relay worker
-        if: >-
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/master' &&
-          github.repository == 'openglad/openglad'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: relay
-          command: deploy
-
-      - name: Archive this version at a stable alias
-        if: >-
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/master' &&
-          github.repository == 'openglad/openglad'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: >-
-            pages deploy dist
-            --project-name=openglad
-            --branch=${{ steps.stamp.outputs.alias }}
-
-      # --branch=master is passed explicitly, exactly as the alias and preview
-      # steps pass theirs. The checkout above is a bare SHA, so the runner sits
-      # on a detached HEAD; left to infer the branch, wrangler would read
-      # `git rev-parse --abbrev-ref HEAD` = "HEAD" and Cloudflare would file
-      # this as a PREVIEW deployment on a branch called "head" — production
-      # would silently stop updating while the run stayed green.
-      - name: Deploy production to Cloudflare Pages
-        if: >-
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          github.ref == 'refs/heads/master' &&
-          github.repository == 'openglad/openglad'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=openglad --branch=master
