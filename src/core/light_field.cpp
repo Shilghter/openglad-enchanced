@@ -54,6 +54,14 @@ inline std::uint32_t soft_add_byte(float base, float add)
     return clamp_byte(knee + (span * excess) / (span + excess));
 }
 
+// Soft-saturate accumulated bloom energy so a lone spell keeps a crisp halo
+// while multiple overlapping projectiles/elements cap smoothly instead of
+// stacking linearly and washing out the scene.
+inline float soft_bloom_energy(float b) noexcept
+{
+    return b <= 0.0f ? 0.0f : (b / (1.0f + b * 1.45f));
+}
+
 // Integer Bresenham line visibility test on the coarse light-field grid.
 // Tests strictly intermediate cells between (x0, y0) and (x1, y1), ignoring
 // cells within 1 step of the light origin so wall-mounted torches never
@@ -447,11 +455,14 @@ void add_bloom(std::uint32_t* pixels, int pitch_px, int w, int h,
             bloom.sample(x, y, br, bg, bb);
             if (br + bg + bb < 0.002f)
                 continue;
+            const float sr = soft_bloom_energy(br) * k;
+            const float sg = soft_bloom_energy(bg) * k;
+            const float sb = soft_bloom_energy(bb) * k;
             const std::uint32_t p = row[x];
             row[x] = (p & 0xFF000000u) |
-                     (soft_add_byte(static_cast<float>(channel(p, 16)), br * k) << 16) |
-                     (soft_add_byte(static_cast<float>(channel(p, 8)), bg * k) << 8) |
-                     soft_add_byte(static_cast<float>(channel(p, 0)), bb * k);
+                     (soft_add_byte(static_cast<float>(channel(p, 16)), sr) << 16) |
+                     (soft_add_byte(static_cast<float>(channel(p, 8)), sg) << 8) |
+                     soft_add_byte(static_cast<float>(channel(p, 0)), sb);
         }
     }
 }

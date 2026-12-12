@@ -41,32 +41,32 @@ constexpr LightDef kLava{30.0f, 0.34f, 0.19f, 0.07f, 0.0f};
 constexpr LightDef kTorch{52.0f, 0.80f, 0.52f, 0.25f, 0.0f};
 constexpr LightDef kBrazier{60.0f, 0.95f, 0.62f, 0.30f, 0.0f};
 
-constexpr LightDef kFireball{44.0f, 0.95f, 0.58f, 0.25f, 0.55f};
-constexpr LightDef kMeteor{56.0f, 1.05f, 0.62f, 0.28f, 0.65f};
-constexpr LightDef kFireArrow{28.0f, 0.70f, 0.42f, 0.18f, 0.35f};
-constexpr LightDef kLightning{48.0f, 0.75f, 0.85f, 1.05f, 0.65f};
-constexpr LightDef kSprinkle{26.0f, 0.38f, 0.48f, 0.60f, 0.35f};
-constexpr LightDef kGlow{36.0f, 0.70f, 0.66f, 0.48f, 0.40f};
-constexpr LightDef kWave{34.0f, 0.48f, 0.34f, 0.70f, 0.40f};
-constexpr LightDef kCircle{32.0f, 0.30f, 0.42f, 0.60f, 0.30f};
-constexpr LightDef kExplosion{64.0f, 1.15f, 0.78f, 0.38f, 0.75f};
-constexpr LightDef kFlash{44.0f, 0.70f, 0.76f, 0.90f, 0.55f};
-constexpr LightDef kMagicShield{30.0f, 0.28f, 0.45f, 0.62f, 0.30f};
-constexpr LightDef kExpand{40.0f, 0.50f, 0.38f, 0.72f, 0.40f};
-constexpr LightDef kChain{40.0f, 0.62f, 0.70f, 0.90f, 0.55f};
-constexpr LightDef kFireElemental{48.0f, 0.85f, 0.50f, 0.22f, 0.45f};
-constexpr LightDef kFaerie{30.0f, 0.55f, 0.85f, 0.95f, 0.35f};
-constexpr LightDef kGhost{28.0f, 0.42f, 0.52f, 0.82f, 0.25f};
+constexpr LightDef kFireball{44.0f, 0.95f, 0.58f, 0.25f, 0.42f};
+constexpr LightDef kMeteor{56.0f, 1.05f, 0.62f, 0.28f, 0.50f};
+constexpr LightDef kFireArrow{28.0f, 0.70f, 0.42f, 0.18f, 0.28f};
+constexpr LightDef kLightning{48.0f, 0.75f, 0.85f, 1.05f, 0.48f};
+constexpr LightDef kSprinkle{26.0f, 0.38f, 0.48f, 0.60f, 0.26f};
+constexpr LightDef kGlow{36.0f, 0.70f, 0.66f, 0.48f, 0.30f};
+constexpr LightDef kWave{34.0f, 0.48f, 0.34f, 0.70f, 0.30f};
+constexpr LightDef kCircle{32.0f, 0.30f, 0.42f, 0.60f, 0.24f};
+constexpr LightDef kExplosion{64.0f, 1.15f, 0.78f, 0.38f, 0.58f};
+constexpr LightDef kFlash{44.0f, 0.70f, 0.76f, 0.90f, 0.42f};
+constexpr LightDef kMagicShield{30.0f, 0.28f, 0.45f, 0.62f, 0.24f};
+constexpr LightDef kExpand{40.0f, 0.50f, 0.38f, 0.72f, 0.30f};
+constexpr LightDef kChain{40.0f, 0.62f, 0.70f, 0.90f, 0.42f};
+constexpr LightDef kFireElemental{48.0f, 0.85f, 0.50f, 0.22f, 0.34f};
+constexpr LightDef kFaerie{30.0f, 0.55f, 0.85f, 0.95f, 0.28f};
+constexpr LightDef kGhost{28.0f, 0.42f, 0.52f, 0.82f, 0.20f};
 
 // Magical treasures & pickups: subtle landmarks in dark rooms.
-constexpr LightDef kExitPortal{52.0f, 0.55f, 0.72f, 1.00f, 0.55f};
-constexpr LightDef kTeleporter{42.0f, 0.58f, 0.42f, 0.95f, 0.50f};
-constexpr LightDef kLifeGem{30.0f, 0.45f, 0.90f, 0.55f, 0.45f};
-constexpr LightDef kMagicPotion{24.0f, 0.35f, 0.55f, 0.90f, 0.35f};
-constexpr LightDef kInvulnPotion{26.0f, 0.95f, 0.82f, 0.35f, 0.40f};
-constexpr LightDef kInvisPotion{22.0f, 0.65f, 0.75f, 0.90f, 0.30f};
-constexpr LightDef kFlightPotion{24.0f, 0.40f, 0.85f, 0.95f, 0.35f};
-constexpr LightDef kSpeedPotion{24.0f, 0.95f, 0.88f, 0.30f, 0.35f};
+constexpr LightDef kExitPortal{52.0f, 0.55f, 0.72f, 1.00f, 0.42f};
+constexpr LightDef kTeleporter{42.0f, 0.58f, 0.42f, 0.95f, 0.38f};
+constexpr LightDef kLifeGem{30.0f, 0.45f, 0.90f, 0.55f, 0.34f};
+constexpr LightDef kMagicPotion{24.0f, 0.35f, 0.55f, 0.90f, 0.28f};
+constexpr LightDef kInvulnPotion{26.0f, 0.95f, 0.82f, 0.35f, 0.30f};
+constexpr LightDef kInvisPotion{22.0f, 0.65f, 0.75f, 0.90f, 0.24f};
+constexpr LightDef kFlightPotion{24.0f, 0.40f, 0.85f, 0.95f, 0.28f};
+constexpr LightDef kSpeedPotion{24.0f, 0.95f, 0.88f, 0.30f, 0.28f};
 
 // Arcane / necromantic generators.
 constexpr LightDef kTowerGen{44.0f, 0.50f, 0.42f, 0.82f, 0.35f};
@@ -748,7 +748,7 @@ bool draw_scene_lighting(viewscreen* vs, GameWorld& world)
     {
         og::light::accumulate_bloom(pixels, canvas.pitch_px, w, h, 0.52f, s.bloom);
         s.bloom.blur(2, 3);
-        og::light::add_bloom(pixels, canvas.pitch_px, w, h, s.bloom, 1.0f);
+        og::light::add_bloom(pixels, canvas.pitch_px, w, h, s.bloom, 0.72f);
     }
 
     TRACE("effects", "lighting floor=%d lights=%d light=%d bloom=%d", floor,

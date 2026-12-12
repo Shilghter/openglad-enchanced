@@ -226,13 +226,30 @@ TEST(Bloom, soft_shoulder_compresses_bright_overload_without_darkening_base)
     std::vector<std::uint32_t> px = {rgb(200, 120, 40), rgb(240, 240, 240)};
     LightField bloom;
     bloom.reset(2, 1);
-    bloom.add_cell(0, 0, 0.40f, 0.20f, 0.0f); // +102 R, +51 G
+    bloom.add_cell(0, 0, 0.40f, 0.20f, 0.0f);
     og::light::add_bloom(px.data(), 2, 2, 1, bloom, 1.0f);
-    // 200 + 102 = 302 would hard-clip to 255; soft shoulder keeps headroom.
     EXPECT_GT(red(px[0]), 220);
     EXPECT_LT(red(px[0]), 255);
-    EXPECT_EQ(171, green(px[0])) << "below knee stays exact";
+    EXPECT_GT(green(px[0]), 120);
+    EXPECT_LT(green(px[0]), 171) << "soft energy roll-off tempers bloom";
     EXPECT_GE(blue(px[1]), 240) << "already-bright unbloomed channel never darkens";
+
+    // Overlapping spells saturate sub-linearly instead of blowing out dark ground.
+    std::uint32_t single = rgb(40, 40, 40);
+    std::uint32_t stacked = rgb(40, 40, 40);
+    LightField one, five;
+    one.reset(1, 1);
+    five.reset(1, 1);
+    one.add_cell(0, 0, 0.5f, 0.0f, 0.0f);
+    five.add_cell(0, 0, 2.5f, 0.0f, 0.0f);
+    og::light::add_bloom(&single, 1, 1, 1, one, 0.72f);
+    og::light::add_bloom(&stacked, 1, 1, 1, five, 0.72f);
+    const int delta_one = red(single) - 40;
+    const int delta_five = red(stacked) - 40;
+    EXPECT_GT(delta_one, 20);
+    EXPECT_GT(delta_five, delta_one);
+    EXPECT_LT(delta_five, delta_one * 3) << "5x stacked spells must not wash out linearly";
+    EXPECT_LT(red(stacked), 180);
 }
 
 TEST(LightField, splat_occluded_lights_front_wall_and_blocks_behind_wall)
