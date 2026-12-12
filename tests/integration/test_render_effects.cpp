@@ -8172,6 +8172,291 @@ TEST(SceneLightingTable, lights_cover_fire_terrain_and_spells)
     EXPECT_EQ(nullptr, walker_light(Order::Weapon, FAMILY_KNIFE));
     EXPECT_EQ(nullptr, walker_light(Order::FX, FAMILY_HIT));
     EXPECT_NE(nullptr, walker_light(Order::Living, FAMILY_FIREELEMENTAL));
+    EXPECT_NE(nullptr, walker_light(Order::Living, FAMILY_FAERIE));
+    EXPECT_NE(nullptr, walker_light(Order::Living, FAMILY_GHOST));
     EXPECT_EQ(nullptr, walker_light(Order::Living, FAMILY_SOLDIER));
     EXPECT_EQ(nullptr, walker_light(Order::Treasure, FAMILY_FIREBALL));
+    for (const int fam : {FAMILY_MAGIC_POTION, FAMILY_INVIS_POTION,
+                          FAMILY_INVULNERABLE_POTION, FAMILY_FLIGHT_POTION,
+                          FAMILY_SPEED_POTION, FAMILY_EXIT, FAMILY_TELEPORTER,
+                          FAMILY_LIFE_GEM})
+        EXPECT_NE(nullptr, walker_light(Order::Treasure, fam)) << "treasure " << fam;
+    EXPECT_NE(nullptr, walker_light(Order::Generator, FAMILY_TOWER));
+    EXPECT_NE(nullptr, walker_light(Order::Generator, FAMILY_BONES));
+    EXPECT_EQ(nullptr, walker_light(Order::Generator, FAMILY_TENT));
+    EXPECT_TRUE(og::lighting::tile_blocks_light(PIX_WALLSIDE1));
+    EXPECT_TRUE(og::lighting::tile_blocks_light(PIX_WALLTOP_H));
+    EXPECT_FALSE(og::lighting::tile_blocks_light(PIX_WALL_ARROW_FLOOR));
+    EXPECT_FALSE(og::lighting::tile_blocks_light(PIX_GRASS1));
+}
+
+TEST_F(RenderEffects, t1_wall_occlusion_contact_ao_biome_and_storm_flash)
+{
+    viewscreen* vs = view0();
+    ASSERT_NE(nullptr, vs);
+    GameWorld& world = scr()->world();
+    EffectsCfgGuard guard;
+
+    // 1. Wall occlusion + floor contact AO + dungeon cool ambient tint.
+    prepare_world();
+    all_effects_off();
+    fill_camera_grid(static_cast<unsigned char>(PIX_COBBLE_1));
+    const int gw = static_cast<int>(world.grid.w);
+    // Vertical stone wall at gx = 10 separating torch at (8, 7) from dark room at (12, 7).
+    for (int gy = 3; gy <= 11; ++gy)
+        world.grid.data[static_cast<std::size_t>(10 + gw * gy)] =
+            static_cast<unsigned char>(PIX_WALL2);
+    world.grid.data[static_cast<std::size_t>(8 + gw * 7)] =
+        static_cast<unsigned char>(PIX_TORCH1);
+    walker* hero = world.add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(nullptr, hero);
+    hero->setxy(static_cast<short>(10 * GRID_SIZE), static_cast<short>(7 * GRID_SIZE));
+    vs->control = hero;
+
+    effects_reset_for_testing();
+    ASSERT_TRUE(do_redraw(vs));
+    const int near_x = world_to_screen_x(vs, 9 * GRID_SIZE + 8);
+    const int far_x = world_to_screen_x(vs, 11 * GRID_SIZE + 8);
+    const int probe_y = world_to_screen_y(vs, 7 * GRID_SIZE + 8);
+    const int ao_x = world_to_screen_x(vs, 11 * GRID_SIZE + 1); // 1px east of wall
+    const RGB off_near = px(near_x, probe_y);
+    const RGB off_far = px(far_x, probe_y);
+    const auto sum = [](const RGB& c) {
+        return static_cast<int>(c.r) + static_cast<int>(c.g) + static_cast<int>(c.b);
+    };
+
+    cfg.apply_setting("effects", "lighting", "normal");
+    ASSERT_TRUE(do_redraw(vs));
+    const RGB lit_near = px(near_x, probe_y);
+    const RGB lit_far = px(far_x, probe_y);
+    EXPECT_GT(sum(lit_near), sum(lit_far))
+        << "wall must block torch light from brightening the room behind it";
+    // Dungeon cool tint: blue retains a higher fraction than red on unlit stone.
+    EXPECT_GT(static_cast<int>(lit_far.b) * std::max(1, static_cast<int>(off_far.r)),
+              static_cast<int>(lit_far.r) * std::max(1, static_cast<int>(off_far.b)))
+        << "indoor dungeon ambient must read cooler than neutral grey";
+    (void)off_near;
+
+    // Turning shadows ON adds floor contact AO beside the wall.
+    const RGB ao_no_shadows = px(ao_x, probe_y);
+    cfg.apply_setting("effects", "shadows", "on");
+    trace_clear();
+    ASSERT_TRUE(do_redraw(vs));
+    ASSERT_TRUE(trace_contains("effects", "contact_ao floor=0"));
+    EXPECT_LT(sum(px(ao_x, probe_y)), sum(ao_no_shadows))
+        << "contact AO must darken floor pixels immediately beside a wall";
+
+    // 2. Rain lightning strike boosts unlit scene pixels via draw_scene_lighting.
+    restore_world(vs);
+    prepare_world();
+    all_effects_off();
+    fill_camera_grid(static_cast<unsigned char>(PIX_GRASS1));
+    world.set_weather(WeatherKind::Rain);
+    walker* w2 = world.add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(nullptr, w2);
+    w2->setxy(160, 120);
+    vs->control = w2;
+    cfg.apply_setting("effects", "weather", "on");
+    cfg.apply_setting("effects", "lighting", "dim");
+
+    effects_reset_for_testing();
+    // tick 0 = strike frame; tick 5 = non-strike frame.
+    ASSERT_TRUE(do_redraw(vs));
+    const RGB flash_px = px(static_cast<int>(vs->xloc) + 40, static_cast<int>(vs->yloc) + 40);
+    for (int i = 0; i < 5; ++i)
+        effects_advance_frame();
+    ASSERT_TRUE(do_redraw(vs));
+    const RGB normal_rain_px = px(static_cast<int>(vs->xloc) + 40, static_cast<int>(vs->yloc) + 40);
+    EXPECT_GT(sum(flash_px), sum(normal_rain_px))
+        << "storm lightning strike must illuminate the scene through draw_scene_lighting";
+
+    // 3. fire_glow harmonization: suppressed when lighting + bloom are both on,
+    // still active when bloom is off.
+    walker* fe = world.add_ob(Order::Living, FAMILY_FIREELEMENTAL);
+    ASSERT_NE(nullptr, fe);
+    fe->setxy(180, 120);
+    cfg.apply_setting("effects", "fire_glow", "on");
+    cfg.apply_setting("effects", "bloom", "on");
+    trace_clear();
+    ASSERT_TRUE(do_redraw(vs));
+    EXPECT_FALSE(trace_contains("effects", "fire_glow"))
+        << "legacy fire_glow stamp is superseded when lighting + bloom are both active";
+    cfg.apply_setting("effects", "bloom", "off");
+    trace_clear();
+    ASSERT_TRUE(do_redraw(vs));
+    EXPECT_TRUE(trace_contains("effects", "fire_glow"))
+        << "standalone fire_glow remains active when bloom is off";
+
+    effects_reset_for_testing();
+    restore_world(vs);
+}
+
+// Staged before/after showcase for T1 Lighting & Atmosphere v2.
+// Skipped unless OG_FX_CAPTURE_DIR is set (zero cost in normal ctest runs).
+TEST_F(RenderEffects, zz_capture_t1_lighting_comparison)
+{
+    if (!getenv("OG_FX_CAPTURE_DIR"))
+        GTEST_SKIP() << "set OG_FX_CAPTURE_DIR to record";
+
+    viewscreen* vs = view0();
+    ASSERT_NE(nullptr, vs);
+    GameWorld& world = scr()->world();
+    EffectsCfgGuard guard;
+
+    auto enable_remaster_fx = [&]() {
+        all_effects_off();
+        cfg.apply_setting("effects", "shadows", "on");
+        cfg.apply_setting("effects", "reflections", "on");
+        cfg.apply_setting("effects", "weather", "on");
+        cfg.apply_setting("effects", "fire_glow", "on");
+        cfg.apply_setting("effects", "lighting", "normal");
+        cfg.apply_setting("effects", "bloom", "on");
+    };
+
+    // Scene 1: Dungeon hall with dividing stone wall, doorway, columns,
+    // torches/brazier/fireball on the left, and magical landmarks on the right.
+    {
+        prepare_world();
+        enable_remaster_fx();
+        world.set_weather(WeatherKind::None);
+        fill_camera_grid(static_cast<unsigned char>(PIX_COBBLE_1));
+        const int gw = static_cast<int>(world.grid.w);
+        const int gh = static_cast<int>(world.grid.h);
+        auto set_tile = [&](int gx, int gy, int pix) {
+            if (gx >= 0 && gx < gw && gy >= 0 && gy < gh)
+                world.grid.data[static_cast<std::size_t>(gx + gw * gy)] =
+                    static_cast<unsigned char>(pix);
+        };
+        // Perimeter north wall (2 rows thick: top + south face).
+        for (int gx = 1; gx < 22; ++gx)
+        {
+            set_tile(gx, 2, PIX_H_WALL1);
+            set_tile(gx, 3, PIX_WALLSIDE1);
+        }
+        // Dividing vertical wall at gx = 11 with a doorway at gy = 7..8.
+        for (int gy = 4; gy <= 13; ++gy)
+        {
+            if (gy == 7 || gy == 8)
+                continue;
+            set_tile(11, gy, gy == 6 ? PIX_WALL_ARROW_FLOOR : PIX_WALL2);
+        }
+        // Columns & carpet accent.
+        set_tile(5, 5, PIX_COLUMN1);
+        set_tile(5, 6, PIX_COLUMN2);
+        set_tile(15, 5, PIX_COLUMN1);
+        set_tile(15, 6, PIX_COLUMN2);
+        for (int gx = 6; gx <= 10; ++gx)
+            set_tile(gx, 7, PIX_CARPET_M);
+        // Left room fire sources.
+        set_tile(4, 3, PIX_TORCH1);
+        set_tile(9, 3, PIX_TORCH2);
+        set_tile(8, 10, PIX_BRAZIER1);
+
+        walker* hero = world.add_ob(Order::Living, FAMILY_SOLDIER);
+        ASSERT_NE(nullptr, hero);
+        hero->setxy(static_cast<short>(11 * GRID_SIZE), static_cast<short>(7 * GRID_SIZE));
+        vs->control = hero;
+
+        if (walker* fe = world.add_ob(Order::Living, FAMILY_FIREELEMENTAL))
+            fe->setxy(static_cast<short>(7 * GRID_SIZE), static_cast<short>(6 * GRID_SIZE));
+        if (walker* fb = world.add_weap_ob(Order::Weapon, FAMILY_FIREBALL))
+            fb->setxy(static_cast<short>(9 * GRID_SIZE), static_cast<short>(8 * GRID_SIZE));
+        // Right room magical landmarks (behind the wall).
+        if (walker* ex = world.add_fx_ob(Order::Treasure, FAMILY_EXIT))
+            ex->setxy(static_cast<short>(17 * GRID_SIZE), static_cast<short>(5 * GRID_SIZE));
+        if (walker* tp = world.add_fx_ob(Order::Treasure, FAMILY_TELEPORTER))
+            tp->setxy(static_cast<short>(14 * GRID_SIZE), static_cast<short>(10 * GRID_SIZE));
+        if (walker* gem = world.add_fx_ob(Order::Treasure, FAMILY_LIFE_GEM))
+            gem->setxy(static_cast<short>(16 * GRID_SIZE), static_cast<short>(9 * GRID_SIZE));
+        if (walker* mp = world.add_fx_ob(Order::Treasure, FAMILY_MAGIC_POTION))
+            mp->setxy(static_cast<short>(13 * GRID_SIZE), static_cast<short>(6 * GRID_SIZE));
+        if (walker* ip = world.add_fx_ob(Order::Treasure, FAMILY_INVULNERABLE_POTION))
+            ip->setxy(static_cast<short>(14 * GRID_SIZE), static_cast<short>(6 * GRID_SIZE));
+        if (walker* fae = world.add_ob(Order::Living, FAMILY_FAERIE))
+            fae->setxy(static_cast<short>(17 * GRID_SIZE), static_cast<short>(9 * GRID_SIZE));
+        if (walker* ghst = world.add_ob(Order::Living, FAMILY_GHOST))
+            ghst->setxy(static_cast<short>(13 * GRID_SIZE), static_cast<short>(11 * GRID_SIZE));
+
+        effects_reset_for_testing();
+        effects_advance_frame();
+        ASSERT_TRUE(do_redraw(vs));
+        fx_capture::dump_frame(vs, "dungeon_hall", 0);
+        restore_world(vs);
+    }
+
+    // Scene 2: Outdoor rain storm on lightning strike frame + trees/water/cliffs.
+    {
+        prepare_world();
+        enable_remaster_fx();
+        world.set_weather(WeatherKind::Rain);
+        fill_camera_grid(static_cast<unsigned char>(PIX_GRASS1));
+        const int gw = static_cast<int>(world.grid.w);
+        const int gh = static_cast<int>(world.grid.h);
+        auto set_tile = [&](int gx, int gy, int pix) {
+            if (gx >= 0 && gx < gw && gy >= 0 && gy < gh)
+                world.grid.data[static_cast<std::size_t>(gx + gw * gy)] =
+                    static_cast<unsigned char>(pix);
+        };
+        for (int gx = 3; gx <= 7; ++gx)
+            for (int gy = 3; gy <= 5; ++gy)
+                set_tile(gx, gy, PIX_TREE_M1);
+        for (int gx = 12; gx <= 16; ++gx)
+            for (int gy = 5; gy <= 8; ++gy)
+                set_tile(gx, gy, PIX_WATER1);
+        for (int gx = 6; gx <= 12; ++gx)
+            set_tile(gx, 9, PIX_CLIFF_BOTTOM);
+
+        walker* hero = world.add_ob(Order::Living, FAMILY_SOLDIER);
+        ASSERT_NE(nullptr, hero);
+        hero->setxy(static_cast<short>(10 * GRID_SIZE), static_cast<short>(6 * GRID_SIZE));
+        vs->control = hero;
+        if (walker* bolt = world.add_weap_ob(Order::Weapon, FAMILY_LIGHTNING))
+            bolt->setxy(static_cast<short>(8 * GRID_SIZE), static_cast<short>(7 * GRID_SIZE));
+
+        effects_reset_for_testing();
+        // frame_tick == 0 is the exact lightning strike frame (0 % 628 == 0).
+        ASSERT_TRUE(do_redraw(vs));
+        fx_capture::dump_frame(vs, "storm_meadow", 0);
+        restore_world(vs);
+    }
+
+    // Scene 3: Westlands lava/ash biome with stacked bright spells (filmic shoulder + warm ambient + boulder AO).
+    {
+        prepare_world();
+        enable_remaster_fx();
+        world.set_weather(WeatherKind::None);
+        fill_camera_grid(static_cast<unsigned char>(PIX_ASH1));
+        const int gw = static_cast<int>(world.grid.w);
+        const int gh = static_cast<int>(world.grid.h);
+        auto set_tile = [&](int gx, int gy, int pix) {
+            if (gx >= 0 && gx < gw && gy >= 0 && gy < gh)
+                world.grid.data[static_cast<std::size_t>(gx + gw * gy)] =
+                    static_cast<unsigned char>(pix);
+        };
+        for (int gx = 6; gx <= 13; ++gx)
+            for (int gy = 4; gy <= 6; ++gy)
+                set_tile(gx, gy, ((gx + gy) & 1) ? PIX_LAVA1 : PIX_LAVA2);
+        set_tile(5, 8, PIX_BOULDER_1);
+        set_tile(14, 8, PIX_BOULDER_2);
+        set_tile(10, 10, PIX_BOULDER_3);
+
+        walker* hero = world.add_ob(Order::Living, FAMILY_SOLDIER);
+        ASSERT_NE(nullptr, hero);
+        hero->setxy(static_cast<short>(10 * GRID_SIZE), static_cast<short>(8 * GRID_SIZE));
+        vs->control = hero;
+        if (walker* met = world.add_weap_ob(Order::Weapon, FAMILY_METEOR))
+            met->setxy(static_cast<short>(8 * GRID_SIZE), static_cast<short>(7 * GRID_SIZE));
+        if (walker* exp = world.add_fx_ob(Order::FX, FAMILY_EXPLOSION))
+            exp->setxy(static_cast<short>(9 * GRID_SIZE), static_cast<short>(6 * GRID_SIZE));
+        if (walker* sh = world.add_fx_ob(Order::FX, FAMILY_MAGIC_SHIELD))
+            sh->setxy(static_cast<short>(12 * GRID_SIZE), static_cast<short>(8 * GRID_SIZE));
+
+        effects_reset_for_testing();
+        effects_advance_frame();
+        ASSERT_TRUE(do_redraw(vs));
+        fx_capture::dump_frame(vs, "westlands_volcano", 0);
+        restore_world(vs);
+    }
+
+    effects_reset_for_testing();
 }

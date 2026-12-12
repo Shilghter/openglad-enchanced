@@ -119,6 +119,24 @@ void draw_cloud_overlay(viewscreen* vs, GameWorld& world);
 // open country, while a cave floor under it votes indoor by its tiles.
 bool effects_camera_floor_reads_outdoor(viewscreen* vs, GameWorld& world);
 
+// Coarse terrain biome classification for biome-tinted scene ambient light.
+// Computed by the same memoized per-frame floor scan as
+// effects_camera_floor_reads_outdoor (zero extra grid scan).
+enum class SceneBiome : std::uint8_t
+{
+	Dungeon,
+	Outdoor,
+	Snow,
+	Volcanic,
+	Forest,
+};
+SceneBiome effects_camera_floor_biome(viewscreen* vs, GameWorld& world);
+
+// Current storm lightning flash intensity on vs's camera floor:
+// 2 on the peak strike frame, 1 on the afterglow frame, 0 otherwise.
+// Shares the exact weather/open-sky gate of draw_cloud_overlay().
+int effects_weather_lightning_intensity(viewscreen* vs, GameWorld& world);
+
 // Fading dot trail behind an alive, visible Order::Weapon walker: pushes the
 // weapon's visual position into the per-entity store (once per frame tick,
 // so repeated viewport draws see identical history) and blends 2x2 dots at

@@ -37,6 +37,17 @@ const LightDef* tile_light(int tile) noexcept;
 const LightDef* decor_light(int decor) noexcept;
 const LightDef* walker_light(Order order, int family) noexcept;
 
+// True for solid wall / cliff tiles that occlude dynamic light rays on the
+// coarse LightField grid (arrow slits, glass, air, and walkable ground stay
+// open).
+bool tile_blocks_light(int tile) noexcept;
+
+// Floor contact shadows (tile-based ambient occlusion) cast by solid walls,
+// columns, cliffs, boulders, and trees onto adjacent walkable ground on the
+// camera floor. Drawn after tiles/decor and before entities; gated on
+// effects/shadows == on and effects/lighting != off.
+bool draw_tile_contact_shadows(viewscreen* vs, GameWorld& world);
+
 // Light + bloom over vs's viewport on the camera floor of `world`. Called by
 // viewscreen::redraw after the floor entities and upper-floor shadows,
 // before weather and the gameplay HUD. Returns true when any pixel changed.

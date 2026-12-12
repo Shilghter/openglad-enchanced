@@ -20,6 +20,7 @@
 #include <openglad/core/colors.h>
 #include <openglad/core/constants.h>
 #include <openglad/core/frame_pacing.h>
+#include <openglad/core/light_field.h>
 #include <openglad/core/pixdefs.h>
 #include <openglad/core/test_trace.h>
 #include <openglad/core/terrain_types.h>
@@ -1441,6 +1442,7 @@ void effects_screen_shake_offset(int strength, int& dx, int& dy)
 static std::uint32_t outdoor_memo_tick = 0;
 static bool outdoor_memo_valid = false;
 static bool outdoor_memo = false;
+static SceneBiome outdoor_memo_biome = SceneBiome::Dungeon;
 static int outdoor_memo_floor = 0;
 
 // The terrain vote for one floor's grid (the memo also keys on the floor:
@@ -1452,9 +1454,15 @@ static bool floor_reads_outdoor(GameWorld& world, int floor)
 		return outdoor_memo;
 	const PixieData& grid = world.grid_for_floor(floor);
 	if (!grid.valid())
+	{
+		outdoor_memo_biome = SceneBiome::Dungeon;
 		return false;
+	}
 	smoother& sm = world.smoother_for_floor(floor);
 	int outdoor = 0;
+	int snow_tiles = 0;
+	int volcanic_tiles = 0;
+	int forest_tiles = 0;
 	const int total = static_cast<int>(grid.w) * static_cast<int>(grid.h);
 	for (int y = 0; y < static_cast<int>(grid.h); y++)
 		for (int x = 0; x < static_cast<int>(grid.w); x++)
@@ -1464,21 +1472,43 @@ static bool floor_reads_outdoor(GameWorld& world, int floor)
 			case TYPE_GRASS_DARK:
 			case TYPE_GRASS_LIGHT:
 			case TYPE_WATER:
-			case TYPE_TREES:
 			case TYPE_DIRT:
 			case TYPE_DIRT_DARK:
+				outdoor++;
+				break;
+			case TYPE_TREES:
+				outdoor++;
+				forest_tiles++;
+				break;
 			// Westlands open-country genres: snowfields, lava plains,
 			// bogs, and ash wastes all read as open sky.
 			case TYPE_SNOW:
+				outdoor++;
+				snow_tiles++;
+				break;
 			case TYPE_LAVA:
-			case TYPE_MARSH:
 			case TYPE_ASH:
 				outdoor++;
+				volcanic_tiles++;
+				break;
+			case TYPE_MARSH:
+				outdoor++;
+				forest_tiles++;
 				break;
 			default:
 				break;
 			}
 	outdoor_memo = total > 0 && outdoor * 2 >= total;
+	if (!outdoor_memo)
+		outdoor_memo_biome = SceneBiome::Dungeon;
+	else if (volcanic_tiles * 4 >= total)
+		outdoor_memo_biome = SceneBiome::Volcanic;
+	else if (snow_tiles * 10 >= total * 3)
+		outdoor_memo_biome = SceneBiome::Snow;
+	else if (forest_tiles * 10 >= total * 3)
+		outdoor_memo_biome = SceneBiome::Forest;
+	else
+		outdoor_memo_biome = SceneBiome::Outdoor;
 	outdoor_memo_tick = frame_tick;
 	outdoor_memo_floor = floor;
 	outdoor_memo_valid = true;
@@ -1505,6 +1535,45 @@ bool effects_camera_floor_reads_outdoor(viewscreen* vs, GameWorld& world)
 	return floor_reads_outdoor(world, floor);
 }
 
+SceneBiome effects_camera_floor_biome(viewscreen* vs, GameWorld& world)
+{
+	if (vs == nullptr)
+		return SceneBiome::Dungeon;
+	const int floor_count = world.floor_count();
+	const int floor = vs->current_floor_;
+	if (floor < 0 || floor >= floor_count)
+		return SceneBiome::Dungeon;
+	const bool floor_outdoor = floor_reads_outdoor(world, floor);
+	if (floor_outdoor)
+		return outdoor_memo_biome;
+	if (floor_count > 1 && floor == floor_count - 1)
+		return SceneBiome::Outdoor;
+	return SceneBiome::Dungeon;
+}
+
+static bool weather_visible_on_camera_floor(viewscreen* vs, GameWorld& world)
+{
+	if (vs == nullptr || !cfg.is_on("effects", "weather"))
+		return false;
+	const int floor_count = world.floor_count();
+	if (floor_count > 1)
+		return vs->current_floor_ == floor_count - 1;
+	return single_floor_reads_outdoor(world);
+}
+
+int effects_weather_lightning_intensity(viewscreen* vs, GameWorld& world)
+{
+	if (world.weather() != WeatherKind::Rain ||
+	    !weather_visible_on_camera_floor(vs, world))
+		return 0;
+	const std::uint32_t strike = frame_tick % kLightningPeriod;
+	if (strike == 0)
+		return 2;
+	if (strike == 1)
+		return 1;
+	return 0;
+}
+
 // vs is non-null: both callers (the redraw overloads) pass `this`.
 void draw_cloud_overlay(viewscreen* vs, GameWorld& world)
 {
@@ -1514,16 +1583,8 @@ void draw_cloud_overlay(viewscreen* vs, GameWorld& world)
 	const WeatherKind kind = world.weather();
 	if (kind == WeatherKind::None)
 		return;
-	if (!cfg.is_on("effects", "weather"))
+	if (!weather_visible_on_camera_floor(vs, world))
 		return;
-	const int floor_count = world.floor_count();
-	if (floor_count > 1)
-	{
-		if (vs->current_floor_ != floor_count - 1)
-			return; // under a ceiling: only the TOP floor sees sky
-	}
-	else if (!single_floor_reads_outdoor(world))
-		return; // single-floor: weather only over outdoor terrain
 	const bool clouds_on = (kind == WeatherKind::Clouds);
 	const bool rain_on = (kind == WeatherKind::Rain);
 	const bool snow_on = (kind == WeatherKind::Snow);
@@ -1639,18 +1700,26 @@ void draw_cloud_overlay(viewscreen* vs, GameWorld& world)
 	if (rain_on)
 	{
 		// Deterministic lightning schedule: one 2-tick flash per period,
-		// full strike then a fading afterglow, blended over the whole
-		// viewport (only while it rains).
+		// full strike then a fading afterglow. When scene lighting is on,
+		// draw_scene_lighting() delivers the flash as a cohesive ambient
+		// illumination spike; when lighting is off, keep the classic flat
+		// translucent white rect.
 		const std::uint32_t strike = frame_tick % kLightningPeriod;
 		if (strike < 2)
 		{
 			TRACE("effects", "lightning floor=%d",
 			      static_cast<int>(vs->current_floor_));
-			dest->draw_rect_filled(vs->xloc, vs->yloc,
-			                       static_cast<Uint32>(vs->xview),
-			                       static_cast<Uint32>(vs->yview), PURE_WHITE,
-			                       strike == 0 ? kLightningAlphaStrike
-			                                   : kLightningAlphaFade);
+			if (og::light::parse_lighting_level(
+			        cfg.get_setting("effects", "lighting")) ==
+			    og::light::LightingLevel::Off)
+			{
+				dest->draw_rect_filled(vs->xloc, vs->yloc,
+				                       static_cast<Uint32>(vs->xview),
+				                       static_cast<Uint32>(vs->yview),
+				                       PURE_WHITE,
+				                       strike == 0 ? kLightningAlphaStrike
+				                                   : kLightningAlphaFade);
+			}
 		}
 	}
 }
