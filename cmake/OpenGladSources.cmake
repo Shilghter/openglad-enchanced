@@ -57,6 +57,7 @@ set(OG_CORE_SOURCES
     ${SRC_DIR}/core/frame_pacing.cpp
     ${SRC_DIR}/core/frame_rate_config.cpp
     ${SRC_DIR}/core/runtime_trace.cpp
+    ${SRC_DIR}/core/light_field.cpp
     ${SRC_DIR}/core/text_wrap.cpp
     ${SRC_DIR}/core/util.cpp
     ${SRC_DIR}/core/version.cpp
@@ -191,6 +192,7 @@ set(OG_INTERFACE_COMPONENT_SOURCES
     ${SRC_DIR}/interface/render/depth_fx.cpp
     ${SRC_DIR}/interface/render/effects.cpp
     ${SRC_DIR}/interface/render/graphlib.cpp
+    ${SRC_DIR}/interface/render/lighting.cpp
     ${SRC_DIR}/interface/render/obmap_debug_draw.cpp
     ${SRC_DIR}/interface/render/pal32.cpp
     ${SRC_DIR}/interface/render/pixie.cpp

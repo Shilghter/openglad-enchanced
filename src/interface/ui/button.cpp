@@ -948,6 +948,13 @@ bool picker_try_intercept_button_action(Sint32 whatfunc, Sint32 call_arg, Sint32
         return change_zoom();
     case ButtonAction::CycleSmoothing:
         return change_smoothing();
+    case ButtonAction::CyclePixelFilter:
+        return change_pixel_filter();
+    case ButtonAction::CycleLighting:
+        return change_lighting();
+    case ButtonAction::ToggleBloom:
+        toggle_effect("effects", "bloom");
+        return REDRAW;
     case ButtonAction::CycleResolution:
         return change_resolution();
     case ButtonAction::CycleDisplayMode:

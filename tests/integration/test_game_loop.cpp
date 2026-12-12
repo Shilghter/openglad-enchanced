@@ -11902,9 +11902,9 @@ namespace new_specials_mirror {
 // restores the player's choices afterwards.
 struct QuietDrawGuard
 {
-    static constexpr std::array<const char*, 9> kKeys = {
+    static constexpr std::array<const char*, 11> kKeys = {
         "shadows", "reflections", "weather", "screen_shake", "fire_glow",
-        "trails", "dust", "ripples", "mini_hp_bar"};
+        "trails", "dust", "ripples", "mini_hp_bar", "lighting", "bloom"};
     std::vector<std::string> saved;
 
     QuietDrawGuard()

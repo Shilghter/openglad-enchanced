@@ -210,6 +210,9 @@ bool cfg_store::load_settings()
     apply_setting("graphics", "overscan_percentage", "0");
     // Signed gamma steps re-applied after every set_palette (pal32.cpp).
     apply_setting("graphics", "brightness", "0");
+    // Sharp: uniform on-screen game pixels (SDL PIXELART); blocky: the
+    // classic plain nearest stretch.
+    apply_setting("graphics", "pixel_filter", "sharp");
 
     // The sim's per-tick wait, seeded into GameWorld::timer_wait at level
     // start. 6 == og::sim::DEFAULT_TIMER_WAIT == the SPEED 8 the old in-game
@@ -253,6 +256,10 @@ bool cfg_store::load_settings()
     // behavior, so this key inverts the usual "off == byte-identical"
     // effects convention.
     apply_setting("effects", "color_cycling", "on");
+    // The "Remaster" scene lighting (ambient level: off|dim|normal|bright)
+    // and the bloom glow. Render-only; both ship ON.
+    apply_setting("effects", "lighting", "normal");
+    apply_setting("effects", "bloom", "on");
 
     // Per-player HUD/zoom (pause-menu design §7.1): defaults registered so
     // RESTORE SETTINGS keeps the keys defined. The playerN_hud_migrated

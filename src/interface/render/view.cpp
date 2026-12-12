@@ -42,6 +42,7 @@
 #include <openglad/interface/level_render.h>
 #include <openglad/interface/render/walker_draw.h>
 #include <openglad/interface/render/effects.h>
+#include <openglad/interface/render/lighting.h>
 #include <openglad/interface/render/depth_fx.h>
 #include <openglad/interface/game_context.h>
 #include <openglad/interface/session_state.h>
@@ -1015,6 +1016,11 @@ bool viewscreen::redraw(LevelRuntimeData* data, bool draw_radar)
 	// under open sky: a multifloor TOP floor, or a single-floor level whose
 	// terrain reads outdoor (render-only; gated inside on the kind and cfg
 	// "effects" weather — off touches zero pixels).
+	// Scene lighting + bloom (cfg effects/lighting, effects/bloom): ambient
+	// darkening lifted by lava/torch/fire/spell lights, then a glow on bright
+	// colourful pixels. After the floor's entities and shadows, before the
+	// weather and the HUD; render-only, both off touches zero pixels.
+	og::lighting::draw_scene_lighting(this, vworld);
 	draw_cloud_overlay(this, vworld);
 	topx = unshaken_topx; topy = unshaken_topy; // undo the shake
 	// Gameplay chrome is composited nearest after the zoomed/filtered scenery.

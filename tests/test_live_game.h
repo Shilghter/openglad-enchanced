@@ -167,6 +167,12 @@ inline void all_effects_on()
                             "floor_glide"})
         cfg.apply_setting("effects", key, "on");
     cfg.apply_setting("effects", "depth_fx", "fog"); // the selector's default
+    // Scene lighting at its shipped defaults. A capture can A/B the look
+    // through OG_FX_LIGHTING (off/dim/normal/bright) and OG_FX_BLOOM (on/off).
+    const char* lighting = std::getenv("OG_FX_LIGHTING");
+    const char* bloom = std::getenv("OG_FX_BLOOM");
+    cfg.apply_setting("effects", "lighting", lighting ? lighting : "normal");
+    cfg.apply_setting("effects", "bloom", bloom ? bloom : "on");
 }
 
 // The per-level weather roll is world state; force the requested kind on

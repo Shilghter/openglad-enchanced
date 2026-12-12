@@ -437,9 +437,9 @@ void ui_fx_draw_content(void* /*screen_state*/)
                             pks().ui_fx_options_buttons);
 }
 
-// GRAPHICS FX: purely visual effects. 13 toggles on the 3-column grid:
-// 4 full rows plus a single-button fifth row (floor glide, the
-// generator_rate lone-row idiom). Weather (cfg effects/weather) is the
+// GRAPHICS FX: purely visual effects. 16 rows on the 3-column grid: five
+// full rows (the fifth ends with the scene-lighting "Light:" cycler) plus
+// a single-button sixth row (Bloom, the generator_rate lone-row idiom). Weather (cfg effects/weather) is the
 // client-side display opt-out for the per-level sim weather (the old
 // Clouds/Rain pair merged). Rows wrap left/right; the top row's up and the
 // bottom row's down land on BACK; BACK's up wraps to the bottom toggle.
@@ -452,11 +452,16 @@ std::string depth_fx_row_label(const MenuLabelContext& /*context*/)
     return format_depth_fx_label(cfg.get_setting("effects", "depth_fx"));
 }
 
+std::string lighting_row_label(const MenuLabelContext& /*context*/)
+{
+    return format_lighting_label(cfg.get_setting("effects", "lighting"));
+}
+
 constexpr MenuButtonSpec kGraphicsFxRows[] = {
     {.id = "graphics_fx_back", .label = "BACK", .hotkey = KEYSTATE_ESCAPE,
      .x = 10, .y = 10, .w = 50, .h = 15,
      .action = ButtonAction::ReturnMenu, .arg = MENU_EXIT,
-     .nav = {.up = 13, .down = 1}},
+     .nav = {.up = 16, .down = 1}},
     {.id = "toggle_hit_flash", .label = "Hit flash",
      .x = 15, .y = fx_row_y(0), .w = 90, .h = 15,
      .action = ButtonAction::ToggleHitFlash, .arg = -1,
@@ -505,11 +510,11 @@ constexpr MenuButtonSpec kGraphicsFxRows[] = {
     {.id = "toggle_screen_shake", .label = "Screen shake",
      .x = 215, .y = fx_row_y(3), .w = 90, .h = 15,
      .action = ButtonAction::ToggleScreenShake, .arg = -1,
-     .nav = {.up = 9, .down = 13, .left = 11, .right = 10}},
+     .nav = {.up = 9, .down = 15, .left = 11, .right = 10}},
     {.id = "toggle_floor_glide", .label = "Floor glide",
      .x = 15, .y = fx_row_y(4), .w = 90, .h = 15,
      .action = ButtonAction::ToggleFloorGlide, .arg = -1,
-     .nav = {.up = 10, .down = 0, .left = 14, .right = 14}},
+     .nav = {.up = 10, .down = 16, .left = 15, .right = 14}},
     // COLOR CYCLING, from the retired in-game options menu. Unlike every
     // other effects/* key this one's identity state is ON — the classic
     // lava/water/flame palette rotation — so turning it OFF is the change,
@@ -517,7 +522,21 @@ constexpr MenuButtonSpec kGraphicsFxRows[] = {
     {.id = "toggle_color_cycling", .label = "Color cycling",
      .x = 115, .y = fx_row_y(4), .w = 90, .h = 15,
      .action = ButtonAction::ToggleColorCycling, .arg = -1,
-     .nav = {.up = 11, .down = 0, .left = 13, .right = 13}},
+     .nav = {.up = 11, .down = 16, .left = 13, .right = 15}},
+    // SCENE LIGHTING ("Remaster" look): the ambient level the camera floor
+    // keeps, lifted by lava/torch/fire/spell lights (cfg effects/lighting,
+    // off -> dim -> normal -> bright). The face is cfg-derived.
+    {.id = "lighting", .label = "Light: Normal",
+     .x = 215, .y = fx_row_y(4), .w = 90, .h = 15,
+     .action = ButtonAction::CycleLighting, .arg = -1,
+     .nav = {.up = 12, .down = 16, .left = 14, .right = 13},
+     .label_binding = {.formatter = &lighting_row_label}},
+    // BLOOM: glow on bright colourful pixels and on spells (cfg
+    // effects/bloom).
+    {.id = "toggle_bloom", .label = "Bloom",
+     .x = 15, .y = fx_row_y(5), .w = 90, .h = 15,
+     .action = ButtonAction::ToggleBloom, .arg = -1,
+     .nav = {.up = 13, .down = 0, .left = 16, .right = 16}},
 };
 
 constexpr FxToggleDraw kGraphicsFxToggleDraws[] = {
@@ -535,6 +554,8 @@ constexpr FxToggleDraw kGraphicsFxToggleDraws[] = {
     {12, "effects", "screen_shake"},
     {13, "effects", "floor_glide"},
     {14, "effects", "color_cycling"},
+    {15, "effects", "lighting", true},
+    {16, "effects", "bloom"},
 };
 
 void graphics_fx_draw_content(void* /*screen_state*/)
@@ -644,6 +665,11 @@ std::string display_zoom_row_label(const MenuLabelContext& /*context*/)
     return format_zoom_label(cfg.get_setting("graphics", "zoom"));
 }
 
+std::string display_pixel_filter_row_label(const MenuLabelContext& /*context*/)
+{
+    return format_pixel_filter_label(cfg.get_setting("graphics", "pixel_filter"));
+}
+
 std::string display_smoothing_row_label(const MenuLabelContext& /*context*/)
 {
     return format_smoothing_label(
@@ -656,7 +682,7 @@ constexpr MenuButtonSpec kDisplaySettingsRows[] = {
     {.id = "display_back", .label = "BACK", .hotkey = KEYSTATE_ESCAPE,
      .x = 10, .y = 10, .w = 50, .h = 15,
      .action = ButtonAction::ReturnMenu, .arg = MENU_EXIT,
-     .nav = {.up = 7, .down = 1}},
+     .nav = {.up = 9, .down = 1}},
     {.id = "display_mode", .label = "Mode: Windowed",
      .x = 115, .y = fx_row_y(0), .w = 102, .h = 15,
      .action = ButtonAction::CycleDisplayMode, .arg = -1,
@@ -691,11 +717,19 @@ constexpr MenuButtonSpec kDisplaySettingsRows[] = {
     {.id = "brightness_minus", .label = "- ",
      .x = 115, .y = fx_row_y(5), .w = 30, .h = 15,
      .action = ButtonAction::BrightnessAdjust, .arg = -1,
-     .nav = {.up = 6, .down = 0, .right = 8}},
+     .nav = {.up = 6, .down = 9, .right = 8}},
     {.id = "brightness_plus", .label = "+ ",
      .x = 159, .y = fx_row_y(5), .w = 30, .h = 15,
      .action = ButtonAction::BrightnessAdjust, .arg = 1,
-     .nav = {.up = 6, .down = 0, .left = 7}},
+     .nav = {.up = 6, .down = 9, .left = 7}},
+    // PIXELS: how the GPU enlarges game pixels (cfg graphics/pixel_filter).
+    // Sharp keeps every game pixel the same on-screen size (no shimmer when
+    // scrolling); Blocky is the classic plain nearest stretch.
+    {.id = "display_pixels", .label = "Pixels: Sharp",
+     .x = 115, .y = fx_row_y(6), .w = 102, .h = 15,
+     .action = ButtonAction::CyclePixelFilter, .arg = -1,
+     .nav = {.up = 7, .down = 0},
+     .label_binding = {.formatter = &display_pixel_filter_row_label}},
 };
 
 // No window to size or mode to pick: iOS is always fullscreen, and on web

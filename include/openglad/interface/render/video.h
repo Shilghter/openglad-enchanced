@@ -28,6 +28,18 @@
 
 class text;
 
+// Direct packed-XRGB8888 view of the ACTIVE canvas (0x??RRGGBB per pixel,
+// rows pitch_px Uint32s apart), for render-only whole-rect post passes such
+// as the scene lighting and bloom (interface/render/lighting.h). Valid only
+// until the next canvas switch or resize.
+struct CanvasRgbView
+{
+    std::uint32_t* pixels = nullptr;
+    int pitch_px = 0;
+    int w = 0;
+    int h = 0;
+};
+
 // ---- Logical canvas targets -------------------------------------------------
 //
 // The renderer owns three logical targets:
@@ -359,6 +371,10 @@ public:
     virtual void draw_text_bar(Sint32 x1, Sint32 y1, Sint32 x2, Sint32 y2) = 0;
 
     virtual void darken_screen() = 0;
+    // Fill `out` with the active canvas's pixels. False when the backend has
+    // no addressable 32-bit canvas (headless/text backends): callers skip
+    // their pass, touching nothing.
+    virtual bool active_canvas_rgb(CanvasRgbView& /*out*/) { return false; }
 
     // Canvas routing (see the CanvasTarget block above).
     // canvas_w/canvas_h are the ACTIVE canvas dimensions: all offset-based

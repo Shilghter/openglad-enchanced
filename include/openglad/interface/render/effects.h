@@ -112,6 +112,13 @@ bool draw_upper_floor_shadows(viewscreen* vs, GameWorld& world);
 // render different LevelRuntimeData worlds).
 void draw_cloud_overlay(viewscreen* vs, GameWorld& world);
 
+// The scene lighting's outdoor verdict: the camera sits on the TOP floor of
+// a multifloor level, or on a floor whose own terrain reads outdoor
+// (grass/trees/water/dirt and the open-country genres). Looser than the
+// weather gate on purpose: a forest floor under tree-top flets is still
+// open country, while a cave floor under it votes indoor by its tiles.
+bool effects_camera_floor_reads_outdoor(viewscreen* vs, GameWorld& world);
+
 // Fading dot trail behind an alive, visible Order::Weapon walker: pushes the
 // weapon's visual position into the per-entity store (once per frame tick,
 // so repeated viewport draws see identical history) and blends 2x2 dots at

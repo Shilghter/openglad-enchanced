@@ -1078,6 +1078,7 @@ og_add_unit_group(og_unit_core FILES
     ${CMAKE_SOURCE_DIR}/tests/unit/test_combat_softcap.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/test_scroll_view_layout.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/test_text_wrap.cpp
+    ${CMAKE_SOURCE_DIR}/tests/unit/test_light_field.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/test_web_back_key.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/test_web_control_defaults.cpp
     ${CMAKE_SOURCE_DIR}/tests/unit/test_device_seats.cpp

@@ -6,6 +6,8 @@
 #include <openglad/interface/render/walker_draw.h>
 #include <openglad/platform/sai2x.h>
 #include <openglad/interface/render/effects.h>
+#include <openglad/interface/render/lighting.h>
+#include <openglad/core/decordefs.h>
 #include <openglad/gameplay/walker.h>
 #include <openglad/gameplay/game_world.h>
 #include <openglad/gameplay/families/family_string_ids.h>
@@ -109,6 +111,8 @@ private:
         // The one key whose identity state is ON (palette cycling has run
         // since the screen constructor) — see the color-cycling pins.
         {"color_cycling", "on"},
+        // Scene lighting ships ON; isolation fixtures switch it off.
+        {"lighting", "normal"},   {"bloom", "on"},
     };
     std::vector<std::pair<std::string, std::string>> saved_;
 };
@@ -1409,6 +1413,10 @@ TEST_F(RenderEffects, phased_ghost_shows_a_spectral_look_to_every_viewer)
     RenderSceneGuard scene_guard(vs);
     EffectsCfgGuard guard;
     cfg.apply_setting("effects", "mini_hp_bar", "off");
+    // The wave is a light source: scene lighting would tint the ground it
+    // hazes over. The haze contract is pinned unlit.
+    cfg.apply_setting("effects", "lighting", "off");
+    cfg.apply_setting("effects", "bloom", "off");
     ViewerScene scene = make_viewer_scene(vs);
     ASSERT_NE(nullptr, scene.own);
     ASSERT_NE(nullptr, scene.other);
@@ -2166,6 +2174,9 @@ TEST_F(RenderEffects, ripples_draw_rings_under_walker_on_water)
     cfg.apply_setting("effects", "shadows", "off");
     cfg.apply_setting("effects", "reflections", "off");
     cfg.apply_setting("effects", "weather", "off");
+    // Bloom would spread the bright ring pixels past the rx=8 bound.
+    cfg.apply_setting("effects", "lighting", "off");
+    cfg.apply_setting("effects", "bloom", "off");
 
     fill_camera_grid(static_cast<unsigned char>(PIX_WATER2));
     walker* w = scr()->world().add_ob(Order::Living, FAMILY_SOLDIER);
@@ -3211,7 +3222,8 @@ void all_effects_off()
 {
     for (const char* key : {"shadows", "reflections", "weather",
                             "ripples", "trails", "dust", "fire_glow",
-                            "depth_fx", "screen_shake", "floor_glide"})
+                            "depth_fx", "screen_shake", "floor_glide",
+                            "lighting", "bloom"})
         cfg.apply_setting("effects", key, "off");
 }
 
@@ -8024,4 +8036,142 @@ TEST_F(RenderEffects, dust_tracks_only_living_movers_on_the_floor_above)
 
     effects_reset_for_testing();
     restore_world(vs);
+}
+
+// Scene lighting ("Remaster" look, cfg effects/lighting + effects/bloom):
+// OFF is byte-identical frame to frame and never traces; ON darkens open
+// ground to the ambient level, leaves the lava face (a light source) at its
+// classic colour and lifts the ground beside it; bloom alone warms the
+// ground beside lava; a spell (lightning, blue — never "bright colourful"
+// enough on its own) seeds its own glow.
+TEST_F(RenderEffects, scene_lighting_darkens_lifts_and_glows)
+{
+    viewscreen* vs = view0();
+    ASSERT_NE(nullptr, vs);
+    prepare_world();
+    EffectsCfgGuard guard;
+    all_effects_off();
+
+    fill_camera_grid(static_cast<unsigned char>(PIX_GRASS1));
+    GameWorld& world = scr()->world();
+    const int gw = static_cast<int>(world.grid.w);
+    // One lava tile at world (192..208, 112..128).
+    world.grid.data[static_cast<std::size_t>(12 + gw * 7)] =
+        static_cast<unsigned char>(PIX_LAVA1);
+    walker* w = scr()->world().add_ob(Order::Living, FAMILY_SOLDIER);
+    ASSERT_NE(nullptr, w);
+    w->setxy(160, 150);
+    vs->control = w;
+
+    // OFF: no trace, stable frames.
+    effects_reset_for_testing();
+    trace_clear();
+    ASSERT_TRUE(do_redraw(vs));
+    ASSERT_FALSE(trace_contains("effects", "lighting"))
+        << "lighting and bloom off must not trace";
+    const std::vector<RGB> off_a = grab_viewport(vs);
+    ASSERT_TRUE(do_redraw(vs));
+    ASSERT_TRUE(rects_equal(off_a, grab_viewport(vs)))
+        << "lighting off must render byte-identically frame to frame";
+    const int lava_x = world_to_screen_x(vs, 200);
+    const int lava_y = world_to_screen_y(vs, 120);
+    const int near_x = world_to_screen_x(vs, 186); // 6px left of the tile
+    const int far_x = static_cast<int>(vs->xloc) + 2;
+    const int far_y = static_cast<int>(vs->yloc) + 2;
+    const RGB off_lava = px(lava_x, lava_y);
+    const RGB off_near = px(near_x, lava_y);
+    const RGB off_far = px(far_x, far_y);
+    ASSERT_GT(off_far.r + off_far.g + off_far.b, 60) << "probe must sit on lit grass";
+
+    const auto sum = [](const RGB& c) {
+        return static_cast<int>(c.r) + static_cast<int>(c.g) + static_cast<int>(c.b);
+    };
+
+    // LIGHT only.
+    cfg.apply_setting("effects", "lighting", "normal");
+    trace_clear();
+    ASSERT_TRUE(do_redraw(vs));
+    ASSERT_TRUE(trace_contains("effects", "lighting floor=0"))
+        << "the lighting pass must run on the camera floor";
+    ASSERT_TRUE(trace_contains("effects", "light=1 bloom=0"));
+    const RGB lit_far = px(far_x, far_y);
+    EXPECT_LE(lit_far.r, off_far.r);
+    EXPECT_LE(lit_far.g, off_far.g);
+    EXPECT_LE(lit_far.b, off_far.b);
+    EXPECT_LT(sum(lit_far) * 100, sum(off_far) * 90)
+        << "unlit ground must fall to the ambient level";
+    EXPECT_TRUE(same(off_lava, px(lava_x, lava_y)))
+        << "the lava face is a light source and keeps its classic colour";
+    EXPECT_GT(sum(px(near_x, lava_y)) * 100, sum(off_near) * 90)
+        << "the ground beside the lava must be lifted by its light";
+
+    // Dimmer levels darken more.
+    cfg.apply_setting("effects", "lighting", "dim");
+    ASSERT_TRUE(do_redraw(vs));
+    EXPECT_LT(sum(px(far_x, far_y)), sum(lit_far))
+        << "dim must be darker than normal";
+
+    // BLOOM only: the ground beside the lava warms.
+    cfg.apply_setting("effects", "lighting", "off");
+    cfg.apply_setting("effects", "bloom", "on");
+    trace_clear();
+    ASSERT_TRUE(do_redraw(vs));
+    ASSERT_TRUE(trace_contains("effects", "light=0 bloom=1"));
+    const RGB bloom_near = px(near_x, lava_y);
+    EXPECT_GT(bloom_near.r, off_near.r) << "lava must glow onto its neighbour";
+    EXPECT_TRUE(same(off_lava, px(lava_x, lava_y)) ||
+                px(lava_x, lava_y).r >= off_lava.r)
+        << "bloom only ever adds light";
+
+    // A spell seeds its own glow: lightning far from the lava.
+    walker* bolt = scr()->world().add_ob(Order::Weapon, FAMILY_LIGHTNING);
+    ASSERT_NE(nullptr, bolt);
+    bolt->setxy(80, 170);
+    cfg.apply_setting("effects", "bloom", "off");
+    ASSERT_TRUE(do_redraw(vs));
+    const int bolt_x = world_to_screen_x(vs, 80 + bolt->sizex() / 2);
+    const int bolt_y = world_to_screen_y(vs, 170 + bolt->sizey() / 2) + 10;
+    const RGB bolt_off = px(bolt_x, bolt_y);
+    cfg.apply_setting("effects", "bloom", "on");
+    ASSERT_TRUE(do_redraw(vs));
+    EXPECT_GT(px(bolt_x, bolt_y).b, bolt_off.b)
+        << "lightning must glow blue onto the ground beside it";
+
+    effects_reset_for_testing();
+    restore_world(vs);
+}
+
+TEST(SceneLightingTable, lights_cover_fire_terrain_and_spells)
+{
+    using og::lighting::decor_light;
+    using og::lighting::tile_light;
+    using og::lighting::walker_light;
+    EXPECT_NE(nullptr, tile_light(PIX_LAVA1));
+    EXPECT_NE(nullptr, tile_light(PIX_LAVA2));
+    EXPECT_NE(nullptr, tile_light(PIX_TORCH1));
+    EXPECT_NE(nullptr, tile_light(PIX_BRAZIER1));
+    EXPECT_EQ(nullptr, tile_light(PIX_GRASS1));
+    EXPECT_NE(nullptr, decor_light(DECOR_TORCH2));
+    EXPECT_NE(nullptr, decor_light(DECOR_BRAZIER));
+    EXPECT_EQ(nullptr, decor_light(DECOR_BOULDER_1));
+    // Spells: each glows (a bloom seed), because many are dark or blue.
+    for (const int fam : {FAMILY_LIGHTNING, FAMILY_FIREBALL, FAMILY_METEOR,
+                          FAMILY_FIRE_ARROW, FAMILY_SPRINKLE, FAMILY_GLOW,
+                          FAMILY_WAVE, FAMILY_WAVE2, FAMILY_WAVE3,
+                          FAMILY_CIRCLE_PROTECTION})
+    {
+        const og::lighting::LightDef* def = walker_light(Order::Weapon, fam);
+        ASSERT_NE(nullptr, def) << "weapon family " << fam;
+        EXPECT_GT(def->bloom, 0.0f) << "weapon family " << fam;
+        EXPECT_GT(def->radius, 0.0f);
+    }
+    for (const int fam : {FAMILY_EXPLOSION, FAMILY_FLASH, FAMILY_MAGIC_SHIELD,
+                          FAMILY_EXPAND, FAMILY_CHAIN})
+        EXPECT_NE(nullptr, walker_light(Order::FX, fam)) << "fx family " << fam;
+    // Order matters: FX and Weapon family numbers overlap.
+    EXPECT_EQ(nullptr, walker_light(Order::Weapon, FAMILY_KNIFE));
+    EXPECT_EQ(nullptr, walker_light(Order::FX, FAMILY_HIT));
+    EXPECT_NE(nullptr, walker_light(Order::Living, FAMILY_FIREELEMENTAL));
+    EXPECT_EQ(nullptr, walker_light(Order::Living, FAMILY_SOLDIER));
+    EXPECT_EQ(nullptr, walker_light(Order::Treasure, FAMILY_FIREBALL));
 }

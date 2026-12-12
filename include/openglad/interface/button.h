@@ -279,6 +279,8 @@ Sint32 change_depth_fx(); // GRAPHICS FX depth selector (cfg effects/depth_fx)
 Sint32 change_resolution(); // DISPLAY resolution selector (cfg graphics/width+height)
 Sint32 change_zoom(); // DISPLAY zoom selector (cfg graphics/zoom)
 Sint32 change_smoothing(); // DISPLAY smoothing selector (cfg graphics/smoothing)
+Sint32 change_pixel_filter(); // DISPLAY pixel filter (cfg graphics/pixel_filter)
+Sint32 change_lighting(); // GRAPHICS FX light level (cfg effects/lighting)
 Sint32 change_display_mode(); // DISPLAY mode selector (cfg graphics/fullscreen)
 Sint32 display_settings_options(); // the DISPLAY subscreen blocking loop
 // The per-player control primitives. No ButtonAction dispatches to them any
@@ -534,6 +536,13 @@ enum class ButtonAction : Sint32
     // SHIFTER + SPEC 1/2/3). A per-machine preference like every UI FX row;
     // it never reaches the session or the wire.
     ToggleNewAbilitySelect = 128,
+    // GRAPHICS FX "Light:" row: the scene-lighting ambient level (cfg
+    // effects/lighting off -> dim -> normal -> bright) and the "Bloom" row
+    // (cfg effects/bloom). Render-only, per machine.
+    CycleLighting = 129,
+    ToggleBloom = 130,
+    // DISPLAY "Pixels:" row: cfg graphics/pixel_filter sharp <-> blocky.
+    CyclePixelFilter = 131,
 };
 
 inline constexpr Sint32 button_action_id(ButtonAction action)

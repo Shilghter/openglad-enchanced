@@ -202,6 +202,8 @@ void apply_world_scale_from_cfg()
 		? static_cast<int>(og::runtime::current_session->window_h_) : 0;
 	if ((window_w <= 0 || window_h <= 0) && E_Screen->window != nullptr)
 		SDL_GetWindowSize(E_Screen->window, &window_w, &window_h);
+	E_Screen->set_pixel_filter(
+	    og::parse_pixel_filter(cfg.get_setting("graphics", "pixel_filter")));
 	E_Screen->set_world_zoom(zoom_steps, smoothing, window_w, window_h);
 	const int applied_zoom_steps = E_Screen->world_zoom_steps();
 	if (applied_zoom_steps != zoom_steps)
@@ -612,6 +614,21 @@ void sdl_video::draw_text_bar(Sint32 x1, Sint32 y1, Sint32 x2, Sint32 y2)
 	ver_line(x1, y1, ylength, 11, 1);  // left
 	ver_line(x2, y1, ylength, 14, 1);  // right
 
+}
+
+bool sdl_video::active_canvas_rgb(CanvasRgbView& out)
+{
+	SDL_Surface* surf = E_Screen ? E_Screen->render : nullptr;
+	if (surf == nullptr || surf->pixels == nullptr || SDL_MUSTLOCK(surf) ||
+	    (surf->format != SDL_PIXELFORMAT_XRGB8888 &&
+	     surf->format != SDL_PIXELFORMAT_ARGB8888) ||
+	    surf->pitch % 4 != 0)
+		return false;
+	out.pixels = static_cast<std::uint32_t*>(surf->pixels);
+	out.pitch_px = surf->pitch / 4;
+	out.w = surf->w;
+	out.h = surf->h;
+	return true;
 }
 
 void sdl_video::darken_screen()

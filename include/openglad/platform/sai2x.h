@@ -199,6 +199,11 @@ class Screen
 		// aspect distortion; lower values divide that baseline and are
 		// clamped to a safe resource budget. Completed logical dimensions
 		// refresh the aspect base.
+		// graphics/pixel_filter: Sharp presents the UI, World and gameplay
+		// UI textures through SDL_SCALEMODE_PIXELART (nearest where the
+		// renderer lacks it); Blocky through plain nearest.
+		void set_pixel_filter(og::PixelFilter filter) { pixel_filter_ = filter; }
+		[[nodiscard]] og::PixelFilter pixel_filter() const { return pixel_filter_; }
 		void set_world_zoom(int zoom_steps, og::WorldScaleMode smoothing,
 		                    int window_w = 0, int window_h = 0);
 		// Level-editor pin: forces the classic 320x200 world canvas while
@@ -422,6 +427,7 @@ class Screen
 		// 320x200 canvas with smoothing off.
 		og::WorldScaleSetting world_scale_{};
 		RenderEngine world_engine_ = RenderEngine::NoZoom;
+		og::PixelFilter pixel_filter_ = og::PixelFilter::Sharp;
 		int zoom_steps_ = og::kZoomStepsMax; // 10 = master-density 1.0 zoom
 		int zoom_window_w_ = kUiCanvasW;
 		int zoom_window_h_ = kUiCanvasH;

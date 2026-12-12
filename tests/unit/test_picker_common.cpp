@@ -4919,6 +4919,48 @@ TEST(PickerCommon, cycle_smoothing_sequence_and_labels)
 	          og::ui::format_smoothing_label("eagle", false));
 }
 
+TEST(PickerCommon, cycle_lighting_sequence_and_labels)
+{
+    // Four-way lap: off -> dim -> normal -> bright -> off.
+    ASSERT_EQ("dim", og::ui::cycle_lighting("off"));
+    ASSERT_EQ("normal", og::ui::cycle_lighting("dim"));
+    ASSERT_EQ("bright", og::ui::cycle_lighting("normal"));
+    ASSERT_EQ("off", og::ui::cycle_lighting("bright"));
+    // Absent/garbage reads as the shipped default, normal.
+    ASSERT_EQ("bright", og::ui::cycle_lighting(""));
+    ASSERT_EQ("bright", og::ui::cycle_lighting("bogus"));
+
+    ASSERT_EQ("Light: Off", og::ui::format_lighting_label("off"));
+    ASSERT_EQ("Light: Dim", og::ui::format_lighting_label("dim"));
+    ASSERT_EQ("Light: Normal", og::ui::format_lighting_label("normal"));
+    ASSERT_EQ("Light: Bright", og::ui::format_lighting_label("bright"));
+    ASSERT_EQ("Light: Normal", og::ui::format_lighting_label(""));
+
+    // Every face fits the 90px GRAPHICS FX button (15 chars at 6px).
+    std::string level = "off";
+    for (int step = 0; step < 4; ++step)
+    {
+        EXPECT_LE(og::ui::format_lighting_label(level).size(), 15u) << level;
+        level = og::ui::cycle_lighting(level);
+    }
+    ASSERT_EQ("off", level) << "four steps must complete the lap";
+}
+
+TEST(PickerCommon, cycle_pixel_filter_sequence_and_labels)
+{
+    ASSERT_EQ("blocky", og::ui::cycle_pixel_filter("sharp"));
+    ASSERT_EQ("sharp", og::ui::cycle_pixel_filter("blocky"));
+    // Absent/garbage reads as the shipped default, sharp.
+    ASSERT_EQ("blocky", og::ui::cycle_pixel_filter(""));
+    ASSERT_EQ("blocky", og::ui::cycle_pixel_filter("bogus"));
+
+    ASSERT_EQ("Pixels: Sharp", og::ui::format_pixel_filter_label("sharp"));
+    ASSERT_EQ("Pixels: Blocky", og::ui::format_pixel_filter_label("blocky"));
+    ASSERT_EQ("Pixels: Sharp", og::ui::format_pixel_filter_label(""));
+    // The DISPLAY face is 102px wide: 17 characters.
+    EXPECT_LE(og::ui::format_pixel_filter_label("blocky").size(), 17u);
+}
+
 TEST(PickerCommon, legacy_render_only_supplies_an_absent_smoothing_key)
 {
     ASSERT_EQ("sai", og::ui::effective_smoothing_setting("", "sai"));

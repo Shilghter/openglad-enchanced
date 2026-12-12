@@ -135,15 +135,18 @@ static const FxToggleSpec kGraphicsFxToggles[] = {
     // Migrated from the retired in-game options menu. Its identity state is
     // ON, so this flip turns the classic palette rotation OFF.
     {"toggle_color_cycling", "effects", "color_cycling"},
+    // The "Remaster" scene lighting: a four-level cycle, then the bloom flip.
+    {"lighting", "effects", "lighting", true},
+    {"toggle_bloom", "effects", "bloom"},
 };
 
 inline constexpr int kFxScreenCount = 3;
-inline constexpr int kFxMaxToggles = 14;
+inline constexpr int kFxMaxToggles = 16;
 
 static const FxScreenSpec kFxScreens[kFxScreenCount] = {
     {"gameplay_fx", "gameplay_fx_back", kGameplayFxToggles, 4},
     {"ui_fx", "ui_fx_back", kUiFxToggles, 4},
-    {"graphics_fx", "graphics_fx_back", kGraphicsFxToggles, 14},
+    {"graphics_fx", "graphics_fx_back", kGraphicsFxToggles, 16},
 };
 
 struct OptionsState {
@@ -190,6 +193,8 @@ struct OptionsState {
     int cfg_timer_wait_after_speed_click;
     int world_timer_wait_after_speed_click;
     bool stepped_brightness_up;
+    bool cycled_pixel_filter;
+    bool pixel_filter_applied_blocky;
     bool stepped_brightness_down;
     int cfg_brightness_after_two_plus;
     int applied_brightness_after_two_plus;
@@ -390,21 +395,25 @@ static bool click_until_cfg_setting(const char* button_id, const char* category,
     }
 }
 
-// The depth selector is a five-way cycle: every verified click must land on
-// a new effects/depth_fx value, and a full lap of five restores the setting
-// (an out-of-set start normalizes to the default, so compare against five
-// pure cycle_depth_fx steps rather than the raw start). A re-click racing a
-// slow handler can double-step; finish the lap if so — deadline-bounded.
+// The GRAPHICS FX cyclers: the depth selector is a five-way cycle, the
+// scene-lighting level a four-way one. Every verified click must land on a
+// new value, and a full lap restores the setting (an out-of-set start
+// normalizes to the default, so compare against the pure cycle steps rather
+// than the raw start). A re-click racing a slow handler can double-step;
+// finish the lap if so — deadline-bounded.
 static bool cycle_effect_and_check_lap(const char* button_id, const char* category,
                                        const char* cfg_key)
 {
+    const bool lighting = std::string(cfg_key) == "lighting";
+    const int lap = lighting ? 4 : 5;
     std::string expected;
     if (!main_thread_cfg_setting(category, cfg_key, expected))
         return false;
-    for (int i = 0; i < 5; ++i)
-        expected = og::ui::cycle_depth_fx(expected);
+    for (int i = 0; i < lap; ++i)
+        expected = lighting ? og::ui::cycle_lighting(expected)
+                            : og::ui::cycle_depth_fx(expected);
 
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < lap; ++i)
         if (!click_cycle_step(button_id, category, cfg_key))
             return false;
 
@@ -816,6 +825,38 @@ static int options_injector(void* data)
             state->cycled_smoothing =
                 cycle_smoothing_and_check_lap("display_smoothing");
             SDL_Delay(300);
+
+            // PIXELS: sharp <-> blocky. The first verified click must also
+            // reach the presenter (change_pixel_filter re-applies graphics/*),
+            // the second restores the start.
+            fprintf(stderr, "  [test] flipping the pixel filter\n");
+            {
+                std::string start;
+                const bool got_start =
+                    main_thread_cfg_setting("graphics", "pixel_filter", start);
+                const bool first =
+                    got_start &&
+                    click_cycle_step("display_pixels", "graphics", "pixel_filter");
+                if (first)
+                    state->main_thread_tasks_all_ran &= run_on_main_thread([state] {
+                        const bool want_blocky =
+                            og::parse_pixel_filter(cfg.get_setting(
+                                "graphics", "pixel_filter")) == og::PixelFilter::Blocky;
+                        state->pixel_filter_applied_blocky =
+                            E_Screen != nullptr &&
+                            (E_Screen->pixel_filter() == og::PixelFilter::Blocky) ==
+                                want_blocky;
+                    });
+                const bool second =
+                    first &&
+                    click_cycle_step("display_pixels", "graphics", "pixel_filter");
+                std::string end;
+                state->cycled_pixel_filter =
+                    second &&
+                    main_thread_cfg_setting("graphics", "pixel_filter", end) &&
+                    og::parse_pixel_filter(end) == og::parse_pixel_filter(start);
+            }
+            SDL_Delay(80);
 
             fprintf(stderr, "  [test] leaving display settings\n");
             state->exited_display =
@@ -1387,6 +1428,10 @@ TEST(OptionsMenu, options_menu) {
         << "display_zoom must step cfg graphics/zoom around its safe lap";
     ASSERT_TRUE(state.cycled_smoothing)
         << "display_smoothing must step cfg graphics/smoothing around off/sai/eagle";
+    ASSERT_TRUE(state.cycled_pixel_filter)
+        << "display_pixels must flip cfg graphics/pixel_filter and flip back";
+    EXPECT_TRUE(state.pixel_filter_applied_blocky)
+        << "a pixel filter click must reach the presenter (E_Screen)";
     ASSERT_TRUE(state.exited_display) << "should have returned via display_back";
     // SPEED: cfg is the persisted value AND the live world's sim cadence.
     ASSERT_TRUE(state.cycled_game_speed)
