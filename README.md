@@ -1,7 +1,7 @@
 # Openglad Enchanced
 
-This is a fork of [Openglad](https://github.com/openglad/openglad) in which I build changes that alter mechanics or looks, hence the fork. 
-Original openglad stay true to the original game, adds new campaings, multiplayer and lot of QoL or otherwise features, but the core game stays pretty much as it were. 
+This is a fork of [Openglad](https://github.com/openglad/openglad) in which I build changes that alter gameplay mechanics or looks of the original. 
+Original openglad stays true to the original game, adds new campaings, multiplayer and lot of QoL or otherwise features, but the core game stays pretty much as it were. 
 I do understand community generally wants Vanilla+ experience, but I wanted to go a little more wild with alterations, hence my fork. 
 
 So far I have built folowign features:
