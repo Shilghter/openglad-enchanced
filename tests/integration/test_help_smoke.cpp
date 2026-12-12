@@ -524,6 +524,21 @@ TEST(HelpSmoke, controls_help_follows_ability_select)
     }
 }
 
+
+TEST(HelpSmoke, controls_help_explains_solo_party_orders)
+{
+    for (const bool ability_select : {false, true})
+    {
+        ScopedAbilitySelect setting(ability_select);
+        const std::string text = help_testing_controls_text();
+        EXPECT_NE(std::string::npos, text.find("SOLO CAMPAIGN PARTY ORDERS\n"));
+        EXPECT_NE(std::string::npos, text.find("These keys apply to the solo campaign:\n"));
+        EXPECT_NE(std::string::npos, text.find("4-way: Z Guard, Shifter+Z Act at will,\n  X Follow, Space Fire.\n"));
+        EXPECT_NE(std::string::npos, text.find("8-way: K Guard, L Act at will, J Follow.\n"));
+        EXPECT_NE(std::string::npos, text.find("Remap these on player 1's screen.\n"));
+    }
+}
+
 namespace {
 
 // The four settings pairs the CLASSES tab is composed for: New Specials

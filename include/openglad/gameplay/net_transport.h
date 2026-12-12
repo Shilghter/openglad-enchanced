@@ -219,7 +219,7 @@ constexpr std::uint8_t net_message_type_value(NetMessageType message_type) noexc
 // v18 on purpose: not one snapshot byte changes, this protocol byte already
 // rejects every v22 peer, and a content-free snapshot bump would only make
 // every stored snapshot/replay fixture mismatch for no byte change.
-inline constexpr std::uint8_t kNetworkProtocolVersion = 23;
+inline constexpr std::uint8_t kNetworkProtocolVersion = 24;
 
 // Global networked player-index cap (seats across ALL peers). Distinct from
 // MAX_PLAYERS, which stays 4 and caps the seats of ONE machine (input slots,

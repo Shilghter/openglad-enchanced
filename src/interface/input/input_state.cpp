@@ -9,7 +9,9 @@
 #include <openglad/resources/gparser.h>
 
 #include <array>
+#include <cstdlib>
 #include <format>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,6 +52,7 @@ void InputState::clear()
             p.pressed[i] = false;
         }
         p.belt_cast = 0;
+        p.party_order = og::sim::PartyOrder::None;
     }
     quit_requested = false;
     timer_wait_request = kNoTimerWaitRequest;
@@ -600,6 +603,57 @@ void set_player_key_binding(int player_index, int key_enum, int keycode)
     og::runtime::current_session->player_keys_[player_index][key_enum] = keycode;
 }
 
+int get_solo_order_binding(int mode, int order_index)
+{
+    if (order_index < 0 || order_index >= 3)
+        return KEYCODE_UNKNOWN;
+    return hw().solo_order_keys[mode == 8 ? 1 : 0][order_index];
+}
+
+namespace
+{
+int solo_player_binding_for_mode(int mode, int key)
+{
+    if (control_mode_keymap_index(mode) == current_player_mode_keymap_index(0))
+        return og::runtime::current_session->player_keys_[0][key];
+    return get_player_key_binding_for_mode(0, mode, key);
+}
+} // namespace
+
+int effective_solo_fire_binding()
+{
+    const int fire = solo_player_binding_for_mode(4, KEY_FIRE);
+    for (int key = 0; key < NUM_KEYS; ++key)
+        if (key != KEY_FIRE && solo_player_binding_for_mode(4, key) == KEYCODE_SPACE)
+            return fire;
+    const int factory_fire = og::input::browser_safe_default_key(
+        0, kModeFourIndex, KEY_FIRE, kDefaultFourDirKeys[0][KEY_FIRE],
+        og::input::kWebControlDefaults);
+    return fire == factory_fire ? KEYCODE_SPACE : fire;
+}
+
+int effective_solo_order_binding(int mode, int order_index)
+{
+    const int binding = get_solo_order_binding(mode, order_index);
+    if (binding == KEYCODE_UNKNOWN)
+        return binding;
+    for (int key = 0; key < NUM_KEYS; ++key)
+    {
+        const int mapped = mode == 4 && key == KEY_FIRE
+            ? effective_solo_fire_binding()
+            : solo_player_binding_for_mode(mode, key);
+        if (mapped == std::abs(binding))
+            return KEYCODE_UNKNOWN;
+    }
+    return binding;
+}
+
+void set_solo_order_binding(int mode, int order_index, int keycode)
+{
+    if (order_index >= 0 && order_index < 3)
+        hw().solo_order_keys[mode == 8 ? 1 : 0][order_index] = keycode;
+}
+
 void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
 {
     reset_default_player_controls();
@@ -756,6 +810,25 @@ void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
         }
     }
 
+    // Solo commands are kept outside the normal player profiles so changing
+    // them never changes multiplayer or another seat's factory layout.
+    constexpr int defaults[2][3] = {
+        {KEYCODE_z, -KEYCODE_z, KEYCODE_x},
+        {KEYCODE_k, KEYCODE_l, KEYCODE_j},
+    };
+    for (int mode = 0; mode < 2; ++mode)
+        for (int order = 0; order < 3; ++order)
+        {
+            const std::string name = std::format("solo_mode{}_order{}",
+                                                  mode == 0 ? 4 : 8, order);
+            const std::string stored = config.get_setting("controls", name);
+            int binding = stored.empty() ? defaults[mode][order]
+                : parse_int_strict(stored).value_or(KEYCODE_UNKNOWN);
+            if (binding == std::numeric_limits<int>::min())
+                binding = KEYCODE_UNKNOWN;
+            hw().solo_order_keys[mode][order] = binding;
+        }
+
     if (g_joystick_guid_reattach_hook != nullptr)
         g_joystick_guid_reattach_hook();
 
@@ -768,6 +841,11 @@ void load_player_control_settings_from_cfg(cfg_store& config, bool web_mode)
 
 void save_player_control_settings_to_cfg(cfg_store& config)
 {
+    for (int mode = 0; mode < 2; ++mode)
+        for (int order = 0; order < 3; ++order)
+            config.apply_setting("controls",
+                std::format("solo_mode{}_order{}", mode == 0 ? 4 : 8, order),
+                std::to_string(hw().solo_order_keys[mode][order]));
     for (int p = 0; p < 4; ++p)
     {
         sync_runtime_keys_to_active_mode(p);

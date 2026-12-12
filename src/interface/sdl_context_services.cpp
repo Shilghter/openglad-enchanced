@@ -12,6 +12,7 @@
 #include <openglad/interface/game_context.h>
 #include <openglad/interface/screen.h>
 #include <openglad/interface/input.h>
+#include <openglad/interface/native_input.h>
 #include <openglad/interface/render/view.h>
 #include <openglad/interface/level_runtime_data.h>
 #include <openglad/interface/level_render.h>
@@ -29,6 +30,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 
 // myscreen and theprefs are now macros defined in base.h / view.h
 
@@ -153,6 +155,20 @@ void input_state_from_sdl(InputState& out)
         for (int k = 0; k < NUM_INPUT_KEYS; k++)
             out.players[p].held[k] = isPlayerHoldingKey(p, k);
 
+        const bool solo = p == 0 && og::runtime::current_session != nullptr &&
+            og::runtime::current_session->myscreen_ != nullptr &&
+            og::runtime::current_session->myscreen_->world().party_orders.enabled &&
+            !playerHasJoystick(0);
+        if (solo && !player_allows_diagonal_movement(0))
+        {
+            // Preserve a remapped fire key. Only the normal factory fire is
+            // substituted in solo, and only if Space is free in the profile.
+            const int fire = effective_solo_fire_binding();
+            out.players[p].held[KEY_FIRE] = input_hardware_state().touch_keystate[p][KEY_FIRE] ||
+                (fire != KEYCODE_UNKNOWN && og::runtime::current_session->keystates_[
+                    og::input_native::scancode_from_key(fire)]);
+        }
+
         if (!player_allows_diagonal_movement(p))
         {
             // Four-direction mode suppresses keyboard/joystick diagonal
@@ -207,6 +223,40 @@ void input_state_from_sdl(InputState& out)
         // the Special and SwitchSpecial bits and the belt byte. Slot 11 (the
         // retired change-special slot) is never bound; the fold owns its bit.
         fold_spec_keys(p, before, out.players[p]);
+        out.players[p].party_order = og::sim::PartyOrder::None;
+        if (p == 0)
+        {
+            InputHardwareState& hw = input_hardware_state();
+            const int mode = get_player_control_mode(0);
+            const bool shift = isPlayerHoldingKey(0, KEY_SHIFTER);
+            bool pressed[3] = {};
+            for (int order = 0; order < 3; ++order)
+            {
+                const int binding = effective_solo_order_binding(mode, order);
+                const int key = std::abs(binding);
+                const bool down = solo && key != KEYCODE_UNKNOWN &&
+                    og::runtime::current_session->keystates_[
+                        og::input_native::scancode_from_key(key)];
+                pressed[order] = down && !hw.solo_order_was_down[order];
+                hw.solo_order_was_down[order] = down;
+            }
+            // Chords win over plain keys sharing the same physical press.
+            constexpr og::sim::PartyOrder orders[3] = {
+                og::sim::PartyOrder::Guard, og::sim::PartyOrder::ActAtWill,
+                og::sim::PartyOrder::Follow};
+            for (int pass = 0; pass < 2; ++pass)
+                for (int order = 0; order < 3 &&
+                     out.players[p].party_order == og::sim::PartyOrder::None; ++order)
+                {
+                    const int binding = effective_solo_order_binding(mode, order);
+                    if (pressed[order] && ((pass == 0 && binding < 0 && shift) ||
+                                           (pass == 1 && binding > 0)))
+                    {
+                        out.players[p].party_order = orders[order];
+                        break;
+                    }
+                }
+        }
     }
 
     if (og::runtime::current_session != nullptr)

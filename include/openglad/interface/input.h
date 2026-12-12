@@ -279,6 +279,13 @@ inline constexpr int KEY_SPEC2               = 17;
 inline constexpr int KEY_SPEC3               = 18;
 inline constexpr int NUM_KEYS                = 19;
 
+// Solo party bindings use a negative keycode for a mapped-Shifter chord.
+// Index order is Guard, Act at will, Follow.
+int get_solo_order_binding(int mode, int order_index);
+int effective_solo_order_binding(int mode, int order_index);
+int effective_solo_fire_binding();
+void set_solo_order_binding(int mode, int order_index, int keycode);
+
 enum class ControlDirectionMode : int
 {
     FourDirection = 4,
@@ -605,6 +612,8 @@ using KeyWaitPollCallback = bool (*)();
 // the seat in the same direction mode that held it comes out unbound.
 bool assignKeyFromWaitEventPolling(
     int player_num, int key_enum, KeyWaitPollCallback poll_callback);
+bool assignSoloOrderFromWaitEventPolling(int order_index,
+                                         KeyWaitPollCallback poll_callback);
 
 namespace og::input_native { struct EventData; }
 namespace og::input {

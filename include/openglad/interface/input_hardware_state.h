@@ -25,6 +25,10 @@ struct InputHardwareState {
     // per-seat RESET restore that profile's own layout after remove/add.
     int player_control_default_profiles[4]{0, 1, 2, 3};
     int player_mode_keys[4][2][NUM_KEYS]{};  // [player][mode][key]
+    // Separate P1 solo bindings: positive is a key, negative means the
+    // same key with the mapped Shifter held. Modes are four/eight.
+    int solo_order_keys[2][3]{}; // Guard, Act at will, Follow
+    bool solo_order_was_down[3]{};
     // Diagonal release retention (input_state_from_sdl); per player.
     DirectionGraceState direction_grace[4]{};
     // Opposite-direction re-assert over stale holds (input_state_from_sdl);

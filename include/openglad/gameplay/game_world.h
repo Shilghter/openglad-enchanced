@@ -22,6 +22,7 @@
 #include <openglad/core/decordefs.h>
 #include <openglad/core/tower_constants.h>
 #include <openglad/core/weather.h>
+#include <openglad/gameplay/party_orders.h>
 #include <openglad/gameplay/mode/mode_state.h>
 #include <openglad/gameplay/respawn/respawn_state.h>
 #include <openglad/gameplay/pixie_data.h>
@@ -192,6 +193,7 @@ public:
     short difficulty = 100;
 
     int living_count = 0;
+    og::sim::PartyOrderState party_orders;
     EntityList oblist;
     // fx--explosions, etc.
     EntityList fxlist;

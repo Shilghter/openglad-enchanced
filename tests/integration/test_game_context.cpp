@@ -1190,3 +1190,58 @@ TEST(CompanyClassByte, a_mission_from_base_camp_keeps_a_class_200_hero)
     EXPECT_EQ(200, static_cast<int>(shown->myguy->family))
         << "the display world's hero keeps the class";
 }
+
+TEST(PartyOrderSampler, shift_chord_wins_and_a_hold_only_sends_one_order)
+{
+    auto& world = og::runtime::current_session->myscreen_->world();
+    const auto old_party = world.party_orders;
+    auto& hw = input_hardware_state();
+    const auto old_joy = player_joy[0];
+    const int old_mode = get_player_control_mode(0);
+    const int old_guard = get_solo_order_binding(4, 0);
+    const int old_act = get_solo_order_binding(4, 1);
+    const int old_follow = get_solo_order_binding(4, 2);
+    const int old_shifter = get_player_key_binding_for_mode(0, 4, KEY_SHIFTER);
+    struct Restore {
+        GameWorld& world; og::sim::PartyOrderState party; JoyData joy;
+        int mode, guard, act, follow, shifter;
+        ~Restore() {
+            world.party_orders = party;
+            player_joy[0] = joy;
+            set_solo_order_binding(4, 0, guard);
+            set_solo_order_binding(4, 1, act);
+            set_solo_order_binding(4, 2, follow);
+            set_player_control_mode(0, 4);
+            set_player_key_binding(0, KEY_SHIFTER, shifter);
+            set_player_control_mode(0, mode);
+            for (bool& down : input_hardware_state().solo_order_was_down)
+                down = false;
+        }
+    } restore{world, old_party, old_joy, old_mode, old_guard, old_act,
+              old_follow, old_shifter};
+    player_joy[0] = JoyData();
+    set_player_control_mode(0, 4);
+    set_player_key_binding(0, KEY_SHIFTER, KEYCODE_LSHIFT);
+    set_solo_order_binding(4, 0, KEYCODE_z);
+    set_solo_order_binding(4, 1, -KEYCODE_z);
+    set_solo_order_binding(4, 2, KEYCODE_x);
+    world.party_orders.enabled = true;
+    for (bool& down : hw.solo_order_was_down) down = false;
+    FakeKeyboard keyboard;
+    InputState state;
+    input_state_from_sdl(state);
+    ASSERT_TRUE(keyboard.set_keycode(KEYCODE_LSHIFT, true));
+    ASSERT_TRUE(keyboard.set_keycode(KEYCODE_z, true));
+    input_state_from_sdl(state);
+    EXPECT_EQ(og::sim::PartyOrder::ActAtWill, state.players[0].party_order);
+    input_state_from_sdl(state);
+    EXPECT_EQ(og::sim::PartyOrder::None, state.players[0].party_order);
+    ASSERT_TRUE(keyboard.set_keycode(KEYCODE_z, false));
+    ASSERT_TRUE(keyboard.set_keycode(KEYCODE_LSHIFT, false));
+    input_state_from_sdl(state);
+    ASSERT_TRUE(keyboard.set_keycode(KEYCODE_z, true));
+    input_state_from_sdl(state);
+    EXPECT_EQ(og::sim::PartyOrder::Guard, state.players[0].party_order);
+    state.clear();
+    EXPECT_EQ(og::sim::PartyOrder::None, state.players[0].party_order);
+}

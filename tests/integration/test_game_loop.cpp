@@ -2815,6 +2815,11 @@ TEST(GameLoop, glad_init_applies_lobby_start_config_before_level_load)
     EXPECT_EQ(2u,
               og::runtime::local_transport_client_count(
                   *og::runtime::current_game_session));
+    screen* const server = og::runtime::local_transport_shadow_testing_server_screen(
+        *og::runtime::current_game_session);
+    ASSERT_NE(nullptr, server);
+    EXPECT_FALSE(server->world().party_orders.enabled)
+        << "two local seats must not enable solo orders";
     ASSERT_TRUE(game_screen->save_data.team_list[0] != nullptr);
     ASSERT_TRUE(game_screen->save_data.team_list[1] != nullptr);
     ASSERT_TRUE(game_screen->viewob[0] != nullptr);
@@ -5745,6 +5750,68 @@ TEST(GameLoop, local_transport_shadow_send_input_reaches_the_server_and_finish_t
     game_screen->world().delete_objects();
 }
 
+TEST(GameLoop, solo_party_orders_cross_local_transport_to_display)
+{
+    screen* const display = og::runtime::current_session->myscreen_;
+    ASSERT_NE(nullptr, display);
+    display->save_data.reset();
+    display->save_data.current_campaign = "gladiator";
+    display->save_data.current_levels["gladiator"] = 1;
+    display->save_data.scen_num = 1;
+    display->save_data.numplayers = 1;
+    display->save_data.team_list[0] = make_named_soldier("Solo Hero", 0);
+    display->save_data.team_list[0]->deployed = true;
+    display->save_data.team_size = 1;
+    ASSERT_TRUE(display->save_data.save("save0"));
+    picker_lobby_shutdown();
+    picker_lobby_initialize_from_save();
+    ASSERT_TRUE(picker_lobby_request_start());
+    std::optional<og::ui::PickerLobbyGameStartConfig> config =
+        picker_lobby_consume_game_start_config();
+    ASSERT_TRUE(config.has_value());
+    ASSERT_FALSE(config->is_networked);
+    ASSERT_EQ(1, config->save_data.numplayers);
+    ready_screen_for_game_start(*display, &*config);
+    glad_init(false, &*config);
+    picker_lobby_shutdown();
+    ASSERT_NE(nullptr, og::runtime::current_game_session);
+    auto& session = *og::runtime::current_game_session;
+    struct Cleanup {
+        og::runtime::GameSession& session;
+        screen& display;
+        ~Cleanup() {
+            og::runtime::clear_local_transport_shadow(session);
+            display.world().delete_objects();
+        }
+    } cleanup{session, *display};
+    ASSERT_TRUE(session.isolated_company_session_)
+        << "normal offline lobby starts use an isolated company copy";
+    ASSERT_FALSE(session.networked_session_);
+    ASSERT_TRUE(og::runtime::local_transport_active(session));
+    screen* const server = og::runtime::local_transport_shadow_testing_server_screen(session);
+    ASSERT_NE(nullptr, server);
+    ASSERT_TRUE(server->world().party_orders.enabled);
+    std::uint32_t tick = 0;
+    const auto pump = [&](og::sim::PartyOrder order) {
+        InputState input{};
+        input.players[0].party_order = order;
+        og::runtime::local_transport_shadow_send_input(session, input, tick++);
+        og::runtime::local_transport_shadow_finish_tick(session);
+    };
+    for (int i = 0; i < 8; ++i)
+        pump(og::sim::PartyOrder::None);
+    for (const auto order : {og::sim::PartyOrder::Guard, og::sim::PartyOrder::Follow,
+                             og::sim::PartyOrder::ActAtWill})
+    {
+        pump(order);
+        for (int i = 0; i < 4; ++i)
+            pump(og::sim::PartyOrder::None);
+        EXPECT_EQ(order, server->world().party_orders.order);
+        EXPECT_EQ(order, display->world().party_orders.order);
+        EXPECT_EQ(server->world().party_orders, display->world().party_orders);
+    }
+}
+
 // P13: the local transport shadow drives EVERY SDL session (single player,
 // split screen, networked host). The sim pushes floating damage numbers onto
 // the AUTHORITATIVE walkers; the display renders the mirror. This pins the
@@ -5858,6 +5925,9 @@ TEST(GameLoop,
         << "numplayers == 0 is what makes this a zero-seat spectator session";
     ASSERT_FALSE(session.networked_session_)
         << "this is the LOCAL spectator path";
+    EXPECT_FALSE(server_screen->world().party_orders.enabled)
+        << "a spectator with a display view has no player seat";
+    EXPECT_FALSE(game_screen->world().party_orders.enabled);
     const bool saved_gameplay_active = session.gameplay_active_;
     session.gameplay_active_ = true;
 

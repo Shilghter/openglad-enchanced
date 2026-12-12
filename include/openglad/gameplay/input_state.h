@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include <openglad/gameplay/input_action.h>
+#include <openglad/gameplay/party_orders.h>
 
 // PER-MACHINE local-seat cap: input slots (and the InputMessage wire format),
 // viewscreens, replay slots, and the lobby TEAM range (teams stay 0..3). The
@@ -39,6 +40,7 @@ struct PlayerInput {
     // for a key with nothing on it. Meaningful only alongside held/pressed[Special]; the server
     // validates it (sim_arm_belt_entry) and never trusts it.
     std::uint8_t belt_cast = 0;
+    og::sim::PartyOrder party_order = og::sim::PartyOrder::None;
 
     bool is_held(InputAction action) const {
         return held[static_cast<int>(action)];

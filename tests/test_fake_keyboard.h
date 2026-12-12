@@ -39,6 +39,11 @@ public:
         const int keycode = og::runtime::current_session->player_keys_[player][slot];
         if (keycode == 0)
             return false;
+        return set_keycode(keycode, down);
+    }
+
+    bool set_keycode(int keycode, bool down)
+    {
         const int scancode = og::input_native::scancode_from_key(keycode);
         if (scancode <= 0 || scancode >= SDL_SCANCODE_COUNT)
             return false;

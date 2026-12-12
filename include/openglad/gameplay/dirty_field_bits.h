@@ -135,9 +135,13 @@ inline constexpr std::uint8_t BIT_POSSESS_TICKS = 95;
 inline constexpr std::uint8_t BIT_SPECIAL_REST_LEFT = 96;
 inline constexpr std::uint8_t BIT_SPECIAL_REST_SLOT = 97;
 
-inline constexpr std::uint8_t FIELD_COUNT = 98;
+inline constexpr std::uint8_t BIT_PARTY_REGROUPING = 98;
 
-static_assert(BIT_SPECIAL_REST_SLOT + 1 == FIELD_COUNT,
+inline constexpr std::uint8_t BIT_PARTY_ORDER_ELIGIBLE = 99;
+
+inline constexpr std::uint8_t FIELD_COUNT = 100;
+
+static_assert(BIT_PARTY_ORDER_ELIGIBLE + 1 == FIELD_COUNT,
               "Dirty field bit count drift -- update dirty_field_bits.h");
 
 static_assert(FIELD_COUNT <= 128,

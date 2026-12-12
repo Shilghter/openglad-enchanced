@@ -25,7 +25,7 @@
 namespace
 {
 
-// Snapshot v17: one format byte followed by 539 bytes of fixed/default world
+// Snapshot v19: one format byte followed by 547 bytes of fixed/default world
 // state before the grid block (72 pre-block scalars + the empty respawn
 // block 9 + the fixed mode block 409 + 26 match-knob bytes + 23 trailing
 // scalar/player_machine/new_specials/gameplay_fixes bytes). Keeping this
@@ -35,8 +35,9 @@ namespace
 // the one 5-byte camera-view slot to the mode block, which is the whole of
 // the 404 -> 409, v15 appended the one new_specials byte after
 // player_machine, the whole of the 537 -> 538, and v17 appended the one
-// gameplay_fixes byte after it, the whole of the 538 -> 539.
-constexpr std::size_t kSerializedWorldStateBytes = 539;
+// gameplay_fixes byte after it, the whole of the 538 -> 539; v19 adds
+// eight party-order bytes.
+constexpr std::size_t kSerializedWorldStateBytes = 547;
 constexpr std::size_t kGridOffset = 1 + kSerializedWorldStateBytes;
 constexpr std::size_t kGridDirtyOffset = kGridOffset + 2;
 constexpr std::size_t kGridFullResendOffset = kGridOffset + 3;

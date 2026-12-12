@@ -117,6 +117,7 @@ class walker : public og::sim::SimEntity
 			virtual bool walk(float x, float y);
 		void find_path_to_foe();
 		void find_path_to_point(short x, short y);
+		void find_path_to_point(short x, short y, short floor);
 		void follow_path_to_foe();
 		bool init_fire();
 		bool init_fire(short xdir, short ydir);
@@ -355,6 +356,10 @@ class walker : public og::sim::SimEntity
 		OG_WALKER_DIRTY_FIELD(float, hit_recoil, og::dirty::BIT_HIT_RECOIL);
 		OG_WALKER_DIRTY_FIELD(float, hit_recoil_angle, og::dirty::BIT_HIT_RECOIL_ANGLE);
 		OG_WALKER_DIRTY_FIELD(float, last_hitpoints, og::dirty::BIT_LAST_HITPOINTS);
+        [[nodiscard]] bool party_return_step() const noexcept { return party_return_step_; }
+        void set_party_return_step(bool value) noexcept { party_return_step_ = value; }
+		OG_WALKER_DIRTY_FIELD(bool, party_regrouping, og::dirty::BIT_PARTY_REGROUPING);
+		OG_WALKER_DIRTY_FIELD(bool, party_order_eligible, og::dirty::BIT_PARTY_ORDER_ELIGIBLE);
 		OG_WALKER_DIRTY_FIELD(char, action, og::dirty::BIT_ACTION);
 		[[nodiscard]] char act_type() const noexcept { return act_type_; }
 		void set_act_type_state(char value)
@@ -806,6 +811,9 @@ class walker : public og::sim::SimEntity
 		bool guard_hold_post_ = false;
 		bool summoned_ = false;
 		bool dormant_ = false;
+		bool party_regrouping_ = false;
+		bool party_return_step_ = false;
+		bool party_order_eligible_ = false;
 		walker* foe_ = nullptr;
 		walker* leader_ = nullptr;
 		walker* owner_ = nullptr;

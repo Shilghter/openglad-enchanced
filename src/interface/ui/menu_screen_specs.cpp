@@ -3324,6 +3324,15 @@ RowState seat_binding_cell_state(const MenuLabelContext& /*context*/)
         Cell);
 }
 
+RowState seat_solo_order_state(const MenuLabelContext& /*context*/)
+{
+    return g_seat_settings_state == nullptr ||
+           (g_seat_settings_state->local_slot == 0 && !playerHasJoystick(0) &&
+            !picker_lobby_is_networked() && picker_lobby_local_seat_count() == 1 &&
+            !is_versus_campaign(og::runtime::current_session->myscreen_->save_data))
+        ? RowState::Visible : RowState::Hidden;
+}
+
 // The KEYMAP door (#388): every seat but a phone's touch seat.
 RowState seat_settings_keymap_row_state(const MenuLabelContext& /*context*/)
 {
@@ -3387,7 +3396,7 @@ constexpr MenuButtonSpec kSeatSettingsRows[] = {
      .w = kPlayerScreenColAW, .h = kPlayerScreenBandH,
      .action = ButtonAction::MenuSpecRow, .arg = kSeatSettingsInputIndex,
      .nav = {.up = kSeatSettingsModeIndex,
-             .down = kSeatSettingsCellFirstRow,
+             .down = kSeatSettingsSoloFirstRow,
              .right = kSeatSettingsZoomRow}},
     {.id = "seat_zoom", .label = "ZOOM: GAME",
      .x = kPlayerScreenColBX, .y = kPlayerScreenBand2Y,
@@ -3450,6 +3459,9 @@ constexpr MenuButtonSpec kSeatSettingsRows[] = {
              .left = kSeatSettingsTeamIndex,
              .right = kSeatSettingsRemoveIndex},
      .state_override = &seat_settings_keymap_row_state},
+    OG_SOLO_ORDER_CELL("seat", kSeatSettingsSoloFirstRow, 0, seat_solo_order_state, kSeatSettingsInputRow, kSeatSettingsCellFirstRow),
+    OG_SOLO_ORDER_CELL("seat", kSeatSettingsSoloFirstRow, 1, seat_solo_order_state, kSeatSettingsInputRow, kSeatSettingsCellFirstRow),
+    OG_SOLO_ORDER_CELL("seat", kSeatSettingsSoloFirstRow, 2, seat_solo_order_state, kSeatSettingsZoomRow, kSeatSettingsCellFirstRow + 8),
 };
 
 static_assert(static_cast<int>(std::size(kSeatSettingsRows))
@@ -3533,6 +3545,14 @@ void seat_settings_rewire(button* buttons, int count,
          .remove = kSeatSettingsRemoveIndex,
          .back = kSeatSettingsBackIndex});
 
+    if (!buttons[kSeatSettingsSoloFirstRow].hidden)
+    {
+        buttons[kSeatSettingsInputRow].nav.down = kSeatSettingsSoloFirstRow;
+        buttons[kSeatSettingsZoomRow].nav.down = kSeatSettingsSoloFirstRow + 2;
+        buttons[kSeatSettingsCellFirstRow].nav.up = kSeatSettingsSoloFirstRow;
+        buttons[kSeatSettingsCellFirstRow + 8].nav.up = kSeatSettingsSoloFirstRow + 2;
+    }
+
     ensure_highlighted_button_visible(buttons, count, highlighted_button);
 }
 
@@ -3557,7 +3577,8 @@ void seat_settings_draw_content(void* screen_state)
 
     // §7.1 unified geometry: the one binding panel both player screens
     // draw (x=12..208, y=78..161, sharing the HUD stack's vertical span).
-    draw_binding_panel(state->local_slot, og::input::ability_select_on());
+    draw_binding_panel(state->local_slot, og::input::ability_select_on(),
+                       seat_solo_order_state({}) == RowState::Visible);
 }
 
 bool seat_settings_frame_tick(void* screen_state, int /*frame*/)
@@ -3634,11 +3655,19 @@ Sint32 seat_settings_on_spec_row(int row, void* screen_state)
         return MENU_OK;
     }
     if (row == kSeatSettingsRemapIndex) {
-        (void)edit_player_keymap(state->local_slot);
+        (void)edit_player_keymap(state->local_slot,
+                                 seat_solo_order_state({}) == RowState::Visible);
         // Design §3.2: a remap writes through to the mapping library under
         // the seat's re-derived name, so cycling away and back — or
         // restarting — keeps the customization.
         save_player_keys_after_remap(state->local_slot);
+        return MENU_OK;
+    }
+    if (row >= kSeatSettingsSoloFirstRow && row < kSeatSettingsButtonCount) {
+        if (seat_solo_order_state({}) == RowState::Visible) {
+            (void)rebind_solo_order(row - kSeatSettingsSoloFirstRow);
+            save_player_keys_after_remap(0);
+        }
         return MENU_OK;
     }
     if (row >= kSeatSettingsCellFirstRow &&
