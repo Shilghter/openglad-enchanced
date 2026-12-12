@@ -86,22 +86,22 @@ try {
     # Prove the launch oracle catches the reported class of packaging error.
     # Rename only inside the temporary extraction, and require the exact NT
     # loader status for a missing imported DLL (STATUS_DLL_NOT_FOUND).
-    $physfs = @(Get-ChildItem -LiteralPath $package -File -Filter 'libphysfs*.dll')
-    if ($physfs.Count -ne 1) {
-        throw "Expected one bundled libphysfs DLL for the planted break; found $($physfs.Count)"
+    $sdl = Join-Path $package 'SDL3.dll'
+    if (-not (Test-Path -LiteralPath $sdl -PathType Leaf)) {
+        throw 'Expected bundled SDL3.dll for the planted break'
     }
-    $hidden = $physfs[0].FullName + '.removed-for-smoke'
-    Move-Item -LiteralPath $physfs[0].FullName -Destination $hidden
+    $hidden = $sdl + '.removed-for-smoke'
+    Move-Item -LiteralPath $sdl -Destination $hidden
     try {
         foreach ($name in @('openglad.exe', 'openscen.exe')) {
             $result = Invoke-Help (Join-Path $package $name) $package
             if ($result.ExitCode -ne -1073741515) { # 0xC0000135
-                throw "Missing libphysfs did not trigger STATUS_DLL_NOT_FOUND for ${name}: exit=$($result.ExitCode); output=$($result.Output)"
+                throw "Missing SDL3.dll did not trigger STATUS_DLL_NOT_FOUND for ${name}: exit=$($result.ExitCode); output=$($result.Output)"
             }
-            Write-Host "$name with libphysfs removed: STATUS_DLL_NOT_FOUND as expected"
+            Write-Host "$name with SDL3.dll removed: STATUS_DLL_NOT_FOUND as expected"
         }
     } finally {
-        Move-Item -LiteralPath $hidden -Destination $physfs[0].FullName
+        Move-Item -LiteralPath $hidden -Destination $sdl
     }
     Assert-PackageHelp $package 'after DLL restore'
 } finally {

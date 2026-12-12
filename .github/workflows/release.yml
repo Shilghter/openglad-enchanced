@@ -156,7 +156,6 @@ jobs:
             mingw-w64-x86_64-cmake
             mingw-w64-x86_64-ninja
             mingw-w64-x86_64-sdl3
-            mingw-w64-x86_64-physfs
             mingw-w64-x86_64-libzip
             mingw-w64-x86_64-libyaml
             mingw-w64-x86_64-zlib
@@ -200,6 +199,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DBUILD_TESTING=OFF \
             -DBUILD_EDITOR=ON \
+            -DOPENGLAD_FETCH_PHYSFS=ON \
             -DOPENGLAD_ON_MASTER=${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }} \
             -DOPENSSL_ROOT_DIR="$(cygpath -am /mingw64)"
 
