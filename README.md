@@ -17,10 +17,12 @@ A presentation-only visual remaster that preserves the classic look by default a
   - `Blocky` restores classic plain nearest-neighbor stretching.
 - **Dynamic Scene Lighting (`Light: Off / Dim / Normal / Bright`)**
   - Configurable in **Graphics FX** (`effects.lighting`, defaulting to `normal`).
-  - Applies an ambient darkness floor (with an outdoor ambient boost in open-sky levels) illuminated by dynamic colored lights from lava, torches, braziers, fire, explosions, and spells (such as fireballs, lightning, magic shield, and chain).
+  - Applies biome-tinted ambient lighting (cool slate dungeon shadows, warm volcanic haze, crisp winter snow, mossy forest, and Freeze Time cyan) with a subtle viewport vignette and wall-occluded 2D light rays that illuminate front wall faces without bleeding between rooms.
+  - Lit by dynamic colored lights with deterministic flicker/pulse from lava, torches, braziers, fire, explosions, spells (fireballs, lightning, magic shield, chain, and more), magical treasures (exits, teleporters, life gems, potions), arcane/necromantic generators, faeries, ghosts, and buffed heroes, plus cohesive ambient storm lightning flashes.
+  - Adds NW-lit floor contact shadows (tile ambient occlusion) around walls, columns, boulders, cliffs, and trees when `effects.shadows` and `effects.lighting` are enabled.
 - **Bloom (`Bloom: On / Off`)**
   - Configurable in **Graphics FX** (`effects.bloom`, defaulting to `on`).
-  - Adds a soft glow around bright colorful pixels, spells, and light sources.
+  - Adds a soft glow with sub-linear bloom saturation and a filmic highlight roll-off around bright colorful pixels, spells, and light sources so busy fights stay vivid without washing out (automatically superseding the legacy flat `fire_glow` stamp when both lighting and bloom are active).
 
 ---
 

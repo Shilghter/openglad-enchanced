@@ -198,3 +198,87 @@ TEST(Bloom, add_bloom_brightens_and_clamps)
     og::light::add_bloom(keep.data(), 1, 1, 1, bloom, 0.0f);
     EXPECT_EQ(rgb(1, 2, 3), keep[0]);
 }
+
+TEST(ApplyLighting, rgb_ambient_tints_channels_and_vignette_spares_center_and_emissive)
+{
+    constexpr int w = 20, h = 20;
+    std::vector<std::uint32_t> px(static_cast<std::size_t>(w * h), rgb(200, 200, 200));
+    std::vector<std::uint8_t> emissive(px.size(), 0);
+    emissive[0] = 1; // top-left corner pixel is emissive
+
+    LightField light;
+    light.reset(w, h);
+    og::light::apply_lighting(px.data(), w, w, h, light,
+                              og::light::RgbColor{0.60f, 0.70f, 0.90f},
+                              1.08f, emissive.data(), 0.20f);
+
+    EXPECT_EQ(rgb(200, 200, 200), px[0]) << "emissive corner must not be darkened";
+    const std::uint32_t center = px[10 * w + 10];
+    const std::uint32_t corner = px[(h - 1) * w + (w - 1)];
+    EXPECT_LT(red(center), green(center));
+    EXPECT_LT(green(center), blue(center));
+    EXPECT_LT(red(corner), red(center)) << "vignette must darken outer corners";
+    EXPECT_LT(blue(corner), blue(center));
+}
+
+TEST(Bloom, soft_shoulder_compresses_bright_overload_without_darkening_base)
+{
+    std::vector<std::uint32_t> px = {rgb(200, 120, 40), rgb(240, 240, 240)};
+    LightField bloom;
+    bloom.reset(2, 1);
+    bloom.add_cell(0, 0, 0.40f, 0.20f, 0.0f);
+    og::light::add_bloom(px.data(), 2, 2, 1, bloom, 1.0f);
+    EXPECT_GT(red(px[0]), 220);
+    EXPECT_LT(red(px[0]), 255);
+    EXPECT_GT(green(px[0]), 120);
+    EXPECT_LT(green(px[0]), 171) << "soft energy roll-off tempers bloom";
+    EXPECT_GE(blue(px[1]), 240) << "already-bright unbloomed channel never darkens";
+
+    // Overlapping spells saturate sub-linearly instead of blowing out dark ground.
+    std::uint32_t single = rgb(40, 40, 40);
+    std::uint32_t stacked = rgb(40, 40, 40);
+    LightField one, five;
+    one.reset(1, 1);
+    five.reset(1, 1);
+    one.add_cell(0, 0, 0.5f, 0.0f, 0.0f);
+    five.add_cell(0, 0, 2.5f, 0.0f, 0.0f);
+    og::light::add_bloom(&single, 1, 1, 1, one, 0.72f);
+    og::light::add_bloom(&stacked, 1, 1, 1, five, 0.72f);
+    const int delta_one = red(single) - 40;
+    const int delta_five = red(stacked) - 40;
+    EXPECT_GT(delta_one, 20);
+    EXPECT_GT(delta_five, delta_one);
+    EXPECT_LT(delta_five, delta_one * 3) << "5x stacked spells must not wash out linearly";
+    EXPECT_LT(red(stacked), 180);
+}
+
+TEST(LightField, splat_occluded_lights_front_wall_and_blocks_behind_wall)
+{
+    LightField f;
+    f.reset(64, 32); // 16x8 cells
+    // Without blockers, splat_occluded falls back to plain splat.
+    f.splat_occluded(14.0f, 14.0f, 40.0f, 1.0f, 1.0f, 1.0f);
+    EXPECT_GT(f.cell_r(10, 3), 0.0f);
+
+    // Now place a vertical wall at cell column cx = 6.
+    f.reset(64, 32);
+    for (int cy = 0; cy < f.cells_h(); ++cy)
+        f.set_blocker(6, cy);
+    EXPECT_TRUE(f.has_blockers());
+    EXPECT_TRUE(f.blocked(6, 3));
+    EXPECT_FALSE(f.blocked(-1, 3));
+    f.set_blocker(-1, 0); // out-of-bounds ignored
+
+    // Light at cell (3, 3) -> pixel (14, 14), radius 40px (10 cells).
+    f.splat_occluded(14.0f, 14.0f, 40.0f, 1.0f, 0.8f, 0.6f);
+    EXPECT_GT(f.cell_r(4, 3), 0.0f) << "near floor is lit";
+    EXPECT_GT(f.cell_r(6, 3), 0.0f) << "front face of wall catches light";
+    EXPECT_FLOAT_EQ(0.0f, f.cell_r(8, 3)) << "room behind wall stays dark";
+
+    // Wall-mounted light sitting right on a blocker cell does not self-occlude.
+    f.reset(64, 32);
+    for (int cx = 0; cx < f.cells_w(); ++cx)
+        f.set_blocker(cx, 1);
+    f.splat_occluded(30.0f, 6.0f, 32.0f, 1.0f, 0.7f, 0.4f); // on cell (7, 1)
+    EXPECT_GT(f.cell_r(7, 4), 0.0f) << "wall torch illuminates room in front";
+}

@@ -28,6 +28,7 @@
 #include <openglad/core/colors.h>
 #include <openglad/core/constants.h>
 #include <openglad/core/decordefs.h>
+#include <openglad/core/light_field.h>
 #include <openglad/core/runtime_trace.h>
 #include <openglad/core/util.h>
 #include <openglad/gameplay/statistics.h>
@@ -971,6 +972,11 @@ bool viewscreen::redraw(LevelRuntimeData* data, bool draw_radar)
 					}
 					}
 			}
+			// Floor contact AO (walls, columns, boulders, cliffs, trees):
+			// drawn on the camera floor right after tiles/decor and BEFORE
+			// entities so sprites walking beside walls stay crisp.
+			if (f == current_floor_)
+				og::lighting::draw_tile_contact_shadows(this, vworld);
 			if (fp.entities)
 				draw_floor_entities(data, static_cast<int>(f), falpha,
 				                    layer_active); //radar drawn after
@@ -1519,8 +1525,13 @@ void viewscreen::draw_floor_effects_post(LevelRuntimeData* data, int floor)
 {
 	// Fire glow reads as light, so it blends OVER the sprites — camera floor
 	// only (a glow composited into a faded floor layer would dim with it).
-	// The cfg gate makes "off" cost nothing.
+	// When both scene lighting and bloom are active, real RGB lighting + bloom
+	// supersede the legacy 25x25 flat orange stamp cleanly.
 	if (floor != current_floor_ || !cfg.is_on("effects", "fire_glow"))
+		return;
+	if (cfg.is_on("effects", "bloom") &&
+	    og::light::parse_lighting_level(cfg.get_setting("effects", "lighting")) !=
+	        og::light::LightingLevel::Off)
 		return;
 	const bool multifloor = data->world().floor_count() > 1;
 	int n = 0;
